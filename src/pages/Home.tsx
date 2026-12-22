@@ -1,6 +1,6 @@
 import { ReactNode, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import styled, { useTheme } from "styled-components";
+import styled, { css, useTheme } from "styled-components";
 
 import { SecondaryButton } from "components/Buttons";
 import TimelineChart, { ChartLegend } from "components/charts/TimelineChart";
@@ -60,7 +60,7 @@ const Programs = styled(Panel)`
   overflow: hidden;
 `;
 
-const ProgramRow = styled(Link)`
+const row = css`
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) 150px 150px 18px;
   align-items: center;
@@ -68,6 +68,66 @@ const ProgramRow = styled(Link)`
   min-height: 80px;
   padding: 16px 28px;
   color: ${({ theme }) => theme.text};
+
+  h3 {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  ${NARROW} {
+    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 18px;
+    gap: 10px 12px;
+    padding: 16px;
+
+    .name {
+      grid-column: 2 / 4;
+    }
+
+    .figure {
+      align-self: start;
+      text-align: left;
+    }
+
+    .latest {
+      grid-column: 2;
+    }
+  }
+
+  /* Too narrow for two figures side by side: one a line, its caption opposite. */
+  @media (max-width: 380px) {
+    row-gap: 6px;
+
+    .figure {
+      grid-column: 2 / 5;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      white-space: nowrap;
+
+      b {
+        font-size: 15px;
+      }
+    }
+  }
+`;
+
+const TotalRow = styled.div`
+  ${row}
+  border-top: 1px solid ${({ theme }) => theme.lineStrong};
+
+  /* It has no logo or arrow, so its cells say where they go. */
+  .name {
+    grid-column: 2;
+
+    ${NARROW} {
+      grid-column: 2 / 4;
+    }
+  }
+`;
+
+const ProgramRow = styled(Link)`
+  ${row}
 
   & + & {
     border-top: 1px solid ${({ theme }) => theme.line};
@@ -88,31 +148,9 @@ const ProgramRow = styled(Link)`
     transform: translateX(3px);
   }
 
-  h3 {
-    font-size: 16px;
-    font-weight: 600;
-  }
-
   ${NARROW} {
-    grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 18px;
-    gap: 10px 12px;
-    padding: 16px;
-
-    .name {
-      grid-column: 2 / 4;
-    }
-
     > svg:last-child {
       grid-area: 1 / 4;
-    }
-
-    .figure {
-      align-self: start;
-      text-align: left;
-    }
-
-    .latest {
-      grid-column: 2;
     }
   }
 `;
@@ -171,9 +209,10 @@ interface PaidLineProps {
   phase: Phase;
   months: MonthlyAmounts | null;
   picked: string | null;
+  month: string | undefined; // the month to show, the same in every row so that they add up
 }
 
-function PaidLine({ id, phase, months, picked }: PaidLineProps) {
+function PaidLine({ id, phase, months, picked, month }: PaidLineProps) {
   const program = PROGRAMS[id];
   const axis = useMemo(() => (phase === "done" && months ? mergeTimelines([months]) : []), [phase, months]);
   if (!months || axis.length === 0) {
@@ -184,7 +223,7 @@ function PaidLine({ id, phase, months, picked }: PaidLineProps) {
       </ProgramLine>
     );
   }
-  const label = picked ?? lastPaid(axis);
+  const label = month ?? lastPaid(axis);
   const amount = months[label];
   return (
     <ProgramLine
@@ -262,7 +301,7 @@ export default function Home() {
     setParams(month === null || month === picked ? {} : { month }, { replace: true });
 
   // The headline is a month, the chosen one or the last that every program has
-  // paid for. The total since 2021 is a line under the programs it adds up, not
+  // paid for. The total since 2021 is the last row of the program list, not
   // the headline: on its own it says little, as it mixes unrelated programs.
   const headline =
     points.find((point) => point.label === picked) ?? points.filter((point) => !point.partial).pop() ?? points[points.length - 1];
@@ -339,7 +378,14 @@ export default function Home() {
       </PanelHead>
       <Programs>
         {PAID_PROGRAMS.map((id) => (
-          <PaidLine key={id} id={id} phase={programs[id].phase} months={programs[id].months} picked={picked} />
+          <PaidLine
+            key={id}
+            id={id}
+            phase={programs[id].phase}
+            months={programs[id].months}
+            picked={picked}
+            month={loading ? undefined : headline?.label}
+          />
         ))}
         <ProgramLine program={PROGRAMS.agents} to={PROGRAMS.agents.path}>
           {/* Sample and test data stay on the program's own page, which says what they are. */}
@@ -359,14 +405,28 @@ export default function Home() {
             </>
           )}
         </ProgramLine>
+        {/* Left out when something didn't load: it would be too low. */}
+        {missing.length === 0 && (
+          <TotalRow>
+            <span className="name">
+              <h3>Total</h3>
+              <Label as="span">Staking, Curate and Proof of Humanity</Label>
+            </span>
+            {loading || !headline || headlineWei === undefined ? (
+              <Figure className="latest" value="…" caption="Loading" />
+            ) : (
+              <>
+                <Figure
+                  className="latest"
+                  value={`${formatPNKWhole(headlineWei)} PNK`}
+                  caption={`${formatMonthLabel(headline.label)}${isRunningMonth(headline.label) ? ", so far" : ""}`}
+                />
+                <Figure value={`${formatPNKWhole(total)} PNK`} caption={`since ${formatStart(timeline[0].label)}`} />
+              </>
+            )}
+          </TotalRow>
+        )}
       </Programs>
-      {/* Left out when something didn't load: it would be too low. */}
-      <Foot style={{ marginTop: 12, minHeight: 20 }}>
-        {!loading &&
-          missing.length === 0 &&
-          timeline.length > 0 &&
-          `Staking, Curate and Proof of Humanity together: ${formatPNKWhole(total)} PNK since ${formatStart(timeline[0].label)}.`}
-      </Foot>
     </>
   );
 }
