@@ -31,7 +31,6 @@ import { walletPath } from "utils/address";
 import { AtqSplit, atqCells, monthAtqSplit, shownAtqSplit } from "utils/curateAtq";
 import {
   downloadBlob,
-  formatDuration,
   formatMonthLabel,
   monthSearchText,
   formatMonthsStat,
@@ -421,17 +420,10 @@ export default function CurateRewards() {
     );
   }
 
-  const badge = useMemo(() => {
-    if (!data || data.periods.length === 0) return undefined;
-    const span = monthSpan(data.periods[data.periods.length - 1].label, data.periods[0].label);
-    return `${span === null ? "" : `Running ${formatDuration(span)} · `}${data.periods.length} monthly distributions`;
-  }, [data]);
-
   return (
     <>
       <PageHeader
         program={PROGRAMS.curate}
-        badge={phase === "done" ? badge : undefined}
         description={
           <>
             Contributors who keep the public registries of <strong>address tags, tokens and domains</strong> accurate are
@@ -453,49 +445,55 @@ export default function CurateRewards() {
           {unknownMonth !== null && (
             <Notice>No Curate rewards for {formatMonthLabel(unknownMonth)}. Showing all months.</Notice>
           )}
-          <CurateOverview data={data} month={month ?? undefined} onSelect={(label) => open({ view: "month", month: label })} />
-          <div ref={explorer}>
-            <ScopeBar
-              scope={scope}
-              months={monthTotals}
-              color={theme.curate}
-              onOpen={open}
-              actions={
-                <SecondaryButton type="button" onClick={downloadCsv}>
-                  <DownloadIcon /> CSV
-                </SecondaryButton>
+          <CurateOverview
+            data={data}
+            month={month ?? undefined}
+            onSelect={(label) => open({ view: "month", month: label })}
+          >
+            <div ref={explorer}>
+              <ScopeBar
+                scope={scope}
+                months={monthTotals}
+                color={theme.curate}
+                onOpen={open}
+                actions={
+                  <SecondaryButton type="button" onClick={downloadCsv}>
+                    <DownloadIcon /> CSV
+                  </SecondaryButton>
+                }
+              />
+            </div>
+            {!isMonths && <StatsRow stats={month === null ? summaryStats(data) : periodStats(month, data)} />}
+            <RewardsTable
+              key={month ?? scope.view}
+              caption={isMonths ? "Curate rewards by month" : "Curate rewards by recipient"}
+              columns={
+                isMonths && monthly
+                  ? monthlyColumns(monthly.maxTotal, theme.curate, monthly.atqSplitAllTime)
+                  : walletColumns(openMonthAtq !== null)
+              }
+              rows={rows}
+              defaultSortKey={isMonths ? "month" : undefined}
+              preview={isMonths ? 12 : undefined}
+              noun={isMonths ? ["month", "months"] : ["recipient", "recipients"]}
+              searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
+              searchText={isMonths ? rowSearchText : undefined}
+              search={isMonths ? monthSearch : recipientSearch}
+              onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
+              footer={isMonths && monthly ? monthly.footer : undefined}
+              rowHref={(row) =>
+                isMonths ? `/curate?month=${encodeURIComponent(String(row.month))}` : walletPath(String(row.addr))
               }
             />
-          </div>
-          {!isMonths && <StatsRow stats={month === null ? summaryStats(data) : periodStats(month, data)} />}
-          <RewardsTable
-            key={month ?? scope.view}
-            caption={isMonths ? "Curate rewards by month" : "Curate rewards by recipient"}
-            columns={
-              isMonths && monthly
-                ? monthlyColumns(monthly.maxTotal, theme.curate, monthly.atqSplitAllTime)
-                : walletColumns(openMonthAtq !== null)
-            }
-            rows={rows}
-            defaultSortKey={isMonths ? "month" : undefined}
-            noun={isMonths ? ["month", "months"] : ["recipient", "recipients"]}
-            searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
-            searchText={isMonths ? rowSearchText : undefined}
-            search={isMonths ? monthSearch : recipientSearch}
-            onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
-            footer={isMonths && monthly ? monthly.footer : undefined}
-            rowHref={(row) =>
-              isMonths ? `/curate?month=${encodeURIComponent(String(row.month))}` : walletPath(String(row.addr))
-            }
-          />
-          <Foot>
-            {isMonths
-              ? "Open a month to see everyone it paid."
-              : "Open a recipient to see each entry that wallet was paid for."}
-            {isMonths && monthly && !monthly.atqSplitAllTime
-              ? " “Submissions + removals” marks ATQ the published data does not split between them."
-              : ""}
-          </Foot>
+            <Foot>
+              {isMonths
+                ? "Open a month to see everyone it paid."
+                : "Open a recipient to see each entry that wallet was paid for."}
+              {isMonths && monthly && !monthly.atqSplitAllTime
+                ? " “Submissions + removals” marks ATQ the published data does not split between them."
+                : ""}
+            </Foot>
+          </CurateOverview>
         </>
       )}
     </>

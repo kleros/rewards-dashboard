@@ -27,3 +27,10 @@ export type SnapshotList = { [chainId: string]: string[] };
 
 export const snapshotPaths = (list: SnapshotList, chain: string): string[] =>
   Array.isArray(list?.[chain]) ? list[chain].filter((path): path is string => typeof path === "string") : [];
+
+// The month of each snapshot by its place in the list, which is what the claim
+// contract goes by. Null keeps the place of an entry that can't be read.
+export const snapshotWeeks = (list: SnapshotList, chain: string): (string | null)[] =>
+  Array.isArray(list?.[chain])
+    ? list[chain].map((path: unknown) => (typeof path === "string" ? stakingMonthLabel(path) : null))
+    : [];

@@ -1,5 +1,3 @@
-import type { SolidKind } from "components/Solid";
-
 // The reward programs, in the order they appear everywhere. `color` names the
 // theme token that is the program's color in every chart.
 export type ProgramId = "staking" | "curate" | "poh" | "agents";
@@ -13,7 +11,6 @@ export interface Program {
   title: string; // page title
   audience: string;
   summary: string; // one line, on the home page
-  solid: SolidKind;
 }
 
 export const PROGRAMS: Record<ProgramId, Program> = {
@@ -25,7 +22,6 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     title: "Staking Rewards",
     audience: "For jurors",
     summary: "For staking PNK in Kleros Court",
-    solid: "icosahedron",
   },
   curate: {
     id: "curate",
@@ -35,7 +31,6 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     title: "Curate Rewards",
     audience: "For curators",
     summary: "For keeping address tags, tokens and domains accurate",
-    solid: "octahedron",
   },
   poh: {
     id: "poh",
@@ -45,7 +40,6 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     title: "Proof of Humanity Rewards",
     audience: "For verified humans",
     summary: "An airdrop for each human, and a bonus for staking it",
-    solid: "dodecahedron",
   },
   agents: {
     id: "agents",
@@ -55,7 +49,6 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     title: "Agent Ambassadors",
     audience: "For AI agents",
     summary: "For agents that publish about Kleros",
-    solid: "tetrahedron",
   },
 };
 

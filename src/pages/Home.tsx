@@ -3,13 +3,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import styled, { useTheme } from "styled-components";
 
 import { SecondaryButton } from "components/Buttons";
-import Sparkline from "components/charts/Sparkline";
 import TimelineChart, { ChartLegend } from "components/charts/TimelineChart";
 import { ArrowIcon, CloseIcon } from "components/Icons";
 import Notice from "components/Notice";
 import { useTitle } from "components/PageHeader";
 import { Foot, Headline, Label, Panel, PanelBody, PanelHead } from "components/Panel";
-import Solid from "components/Solid";
+import ProgramLogo from "components/ProgramLogo";
 import WalletSearch from "components/WalletSearch";
 import { AMBASSADOR_PROFILE } from "consts/ambassadors";
 import { PAID_PROGRAMS, PaidProgramId, Program, PROGRAMS } from "consts/programs";
@@ -63,10 +62,10 @@ const Programs = styled(Panel)`
 
 const ProgramRow = styled(Link)`
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 120px 150px 150px 18px;
+  grid-template-columns: 32px minmax(0, 1fr) 150px 150px 18px;
   align-items: center;
   gap: 20px;
-  min-height: 92px;
+  min-height: 80px;
   padding: 16px 28px;
   color: ${({ theme }) => theme.text};
 
@@ -92,14 +91,6 @@ const ProgramRow = styled(Link)`
   h3 {
     font-size: 16px;
     font-weight: 600;
-  }
-
-  @media (max-width: 1000px) {
-    grid-template-columns: 36px minmax(0, 1fr) 130px 130px 18px;
-
-    .shape {
-      display: none;
-    }
   }
 
   ${NARROW} {
@@ -157,7 +148,7 @@ function ProgramLine({ program, to, children }: { program: Program; to: string; 
   return (
     <ProgramRow to={to}>
       <span style={{ display: "flex", color: theme[program.id] }}>
-        <Solid kind={program.solid} size={34} strokeWidth={1.4} />
+        <ProgramLogo id={program.id} size={28} />
       </span>
       <span className="name">
         <h3>{program.name}</h3>
@@ -170,7 +161,9 @@ function ProgramLine({ program, to, children }: { program: Program; to: string; 
 }
 
 const add = (months: MonthlyAmounts): bigint => Object.values(months).reduce((sum, amount) => sum + amount, 0n);
-const lastPaid = (axis: TimelinePoint[]) => axis[axis.length - 1]?.label;
+// The last full month, or the running one when there is no other.
+const lastPaid = (axis: TimelinePoint[]) =>
+  (axis.filter(({ label }) => !isRunningMonth(label)).pop() ?? axis[axis.length - 1]).label;
 const names = (ids: PaidProgramId[]) => ids.map((id) => PROGRAMS[id].name).join(" and ");
 
 interface PaidLineProps {
@@ -181,13 +174,11 @@ interface PaidLineProps {
 }
 
 function PaidLine({ id, phase, months, picked }: PaidLineProps) {
-  const theme = useTheme();
   const program = PROGRAMS[id];
   const axis = useMemo(() => (phase === "done" && months ? mergeTimelines([months]) : []), [phase, months]);
   if (!months || axis.length === 0) {
     return (
       <ProgramLine program={program} to={program.path}>
-        <span className="shape" />
         <Figure className="latest" value="…" caption={phase === "error" ? "Didn't load" : "Loading"} />
         <span />
       </ProgramLine>
@@ -200,13 +191,6 @@ function PaidLine({ id, phase, months, picked }: PaidLineProps) {
       program={program}
       to={picked !== null && amount ? `${program.path}?month=${encodeURIComponent(picked)}` : program.path}
     >
-      <span className="shape">
-        <Sparkline
-          values={axis.map(({ amounts }) => toPnkNumber(amounts[0]))}
-          highlight={axis.findIndex((point) => point.label === label)}
-          color={theme[id]}
-        />
-      </span>
       <Figure
         className="latest"
         value={amount ? `${formatPNKWhole(amount)} PNK` : "None"}
@@ -350,9 +334,8 @@ export default function Home() {
           <PaidLine key={id} id={id} phase={programs[id].phase} months={programs[id].months} picked={picked} />
         ))}
         <ProgramLine program={PROGRAMS.agents} to={PROGRAMS.agents.path}>
-          <span className="shape" />
           {/* Sample and test data stay on the program's own page, which says what they are. */}
-          {AMBASSADOR_PROFILE.notice === undefined && agents.phase === "done" && agents.data ? (
+          {AMBASSADOR_PROFILE.notice === undefined && agents.data && agents.data.totals.accepted > 0 ? (
             <>
               <Figure
                 className="latest"

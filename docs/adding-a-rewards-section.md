@@ -200,7 +200,7 @@ Conventions to keep for consistency:
 
 ## Step 6 — Register the section
 
-1. **Program** — `src/consts/programs.ts`: name, path, description, chains and platonic solid. The header, the phone tab bar and the ⌘K menu are built from this list. Name the path after the program alone (`/poh`, not `/poh-rewards`): the domain already says rewards. The phone tab bar has a column per program (`TabBar` in `Layout.tsx`): add one.
+1. **Program** — `src/consts/programs.ts`: name, path, audience and one-line summary. Add its logo, in one color, to `src/components/ProgramLogo.tsx`. The header, the phone tab bar and the ⌘K menu are built from this list. Name the path after the program alone (`/poh`, not `/poh-rewards`): the domain already says rewards. The phone tab bar has a column per program (`TabBar` in `Layout.tsx`): add one.
 2. **Color** — `src/styles/themes.ts`: a color for the program in both themes, distinct from the others for color-blind readers and at 3:1 or more on the surface.
 3. **Route** — `src/App.tsx`: a lazy import and `<Route path="poh" element={<PohRewards />} />`.
 4. **Home and wallet pages** — add the program's monthly totals to `src/pages/Home.tsx` and its lines to `src/pages/Wallet.tsx`. If its snapshots are large, add them to `scripts/build-snapshot-digest.ts` too.

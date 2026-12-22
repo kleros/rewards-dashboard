@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import { useTheme } from "styled-components";
 
 import TimelineChart, { TimelinePoint } from "components/charts/TimelineChart";
@@ -141,12 +141,13 @@ interface CurateOverviewProps {
   data: CurateData;
   month?: string; // the open month, if one is
   onSelect: (month: string) => void;
+  children: ReactNode; // the table, right under the overview
 }
 
-export function CurateOverview({ data, month, onSelect }: CurateOverviewProps) {
+export function CurateOverview({ data, month, onSelect, children }: CurateOverviewProps) {
   const theme = useTheme();
   const m = useCurateOverview(data);
-  if (m.ascending.length === 0) return null;
+  if (m.ascending.length === 0) return <>{children}</>;
 
   const first = m.ascending[0];
   const latest = m.ascending[m.ascending.length - 1];
@@ -176,7 +177,14 @@ export function CurateOverview({ data, month, onSelect }: CurateOverviewProps) {
     ),
     onSelect,
   };
-  if (month !== undefined) return <MonthStrip {...timeline} selected={month} />;
+  if (month !== undefined) {
+    return (
+      <>
+        <MonthStrip {...timeline} selected={month} />
+        {children}
+      </>
+    );
+  }
 
   return (
     <>
@@ -201,47 +209,11 @@ export function CurateOverview({ data, month, onSelect }: CurateOverviewProps) {
             <b>{fmtWhole(m.maxMonthlySub)} PNK a month</b>.
           </>
         }
-        facts={
-          <Facts>
-            <SupplyFact
-              totalWei={m.totalWei}
-              supplyPct={m.supplyPct}
-              supplyWei={m.supplyWei}
-              duration={m.duration}
-              color={theme.curate}
-            />
-            <div>
-              <dt>Entries curated</dt>
-              <dd>
-                {m.entriesTotal.toLocaleString()}
-                {m.entriesTotalIsFloor ? "+" : ""}
-              </dd>
-              <dd>
-                {m.registryCount > 1 && <>Across {m.registryCount} registries. </>}
-                Every one is publicly listed, challengeable and on-chain.
-              </dd>
-            </div>
-            <div>
-              <dt>Average per submission</dt>
-              <dd>
-                {m.avgSubLast12 === null ? "—" : fmtWhole(m.avgSubLast12)}
-                <small>PNK</small>
-              </dd>
-              <dd>
-                Over the last 12 months.
-                {m.priceDivision !== null && <> {mult(up(m.priceDivision))}× {m.priceDivision >= 1 ? "less" : "more"} than in the first 12.</>}
-              </dd>
-            </div>
-            <div>
-              <dt>Contributors paid</dt>
-              <dd>{m.contributors.toLocaleString()}</dd>
-              <dd>Independent curators. No recipient is guaranteed a monthly allocation.</dd>
-            </div>
-          </Facts>
-        }
       />
 
-      <Panel>
+      {children}
+
+      <Panel style={{ marginTop: 44 }}>
         <PanelBody>
           <h2 style={{ fontSize: 19, marginBottom: 8 }}>
             {m.volumeMultiple !== null && m.volumeMultiple > 1 && m.priceDivision !== null && m.priceDivision > 1
@@ -313,6 +285,42 @@ export function CurateOverview({ data, month, onSelect }: CurateOverviewProps) {
             </figure>
           </Pair>
         </PanelBody>
+        <Facts>
+          <SupplyFact
+            totalWei={m.totalWei}
+            supplyPct={m.supplyPct}
+            supplyWei={m.supplyWei}
+            duration={m.duration}
+            color={theme.curate}
+          />
+          <div>
+            <dt>Entries curated</dt>
+            <dd>
+              {m.entriesTotal.toLocaleString()}
+              {m.entriesTotalIsFloor ? "+" : ""}
+            </dd>
+            <dd>
+              {m.registryCount > 1 && <>Across {m.registryCount} registries. </>}
+              Every one is publicly listed, challengeable and on-chain.
+            </dd>
+          </div>
+          <div>
+            <dt>Average per submission</dt>
+            <dd>
+              {m.avgSubLast12 === null ? "—" : fmtWhole(m.avgSubLast12)}
+              <small>PNK</small>
+            </dd>
+            <dd>
+              Over the last 12 months.
+              {m.priceDivision !== null && <> {mult(up(m.priceDivision))}× {m.priceDivision >= 1 ? "less" : "more"} than in the first 12.</>}
+            </dd>
+          </div>
+          <div>
+            <dt>Contributors paid</dt>
+            <dd>{m.contributors.toLocaleString()}</dd>
+            <dd>Independent curators. No recipient is guaranteed a monthly allocation.</dd>
+          </div>
+        </Facts>
       </Panel>
     </>
   );

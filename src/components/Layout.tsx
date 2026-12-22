@@ -11,7 +11,7 @@ import CommandMenu from "./CommandMenu";
 import ErrorBoundary from "./ErrorBoundary";
 import { HomeIcon, MoonIcon, SearchIcon, SunIcon } from "./Icons";
 import { SearchContext } from "./SearchContext";
-import Solid from "./Solid";
+import ProgramLogo from "./ProgramLogo";
 
 const PHONE = "@media (max-width: 860px)";
 
@@ -354,7 +354,7 @@ export default function Layout({ themeName, toggleTheme }: LayoutProps) {
         </NavLink>
         {PROGRAM_LIST.map((program) => (
           <NavLink key={program.id} to={program.path}>
-            <Solid kind={program.solid} size={20} strokeWidth={1.2} />
+            <ProgramLogo id={program.id} size={20} />
             {program.short}
           </NavLink>
         ))}

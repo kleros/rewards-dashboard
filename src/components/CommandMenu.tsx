@@ -11,9 +11,8 @@ import { isAddress, recentWallets, walletPath } from "utils/address";
 import { coversMonth, formatMonthLabel, formatPNKWhole, parseMonth } from "utils/format";
 import { Mark, matchWallets } from "utils/walletMatch";
 
-import { HomeIcon, SearchIcon } from "./Icons";
-import Identicon from "./Identicon";
-import Solid from "./Solid";
+import { ClockIcon, HomeIcon, SearchIcon } from "./Icons";
+import ProgramLogo from "./ProgramLogo";
 
 const ROW = 48;
 const LIST_HEIGHT = ROW * 8;
@@ -154,7 +153,7 @@ function PaidBy({ programs }: Pick<PaidWallet, "programs">) {
     <Hint role="img" aria-label={`Paid by ${names}`} title={`Paid by ${names}`}>
       {programs.map((id) => (
         <span key={id} style={{ display: "flex", color: theme[id] }}>
-          <Solid kind={PROGRAMS[id].solid} size={18} strokeWidth={1.2} />
+          <ProgramLogo id={id} size={17} />
         </span>
       ))}
     </Hint>
@@ -208,11 +207,11 @@ export default function CommandMenu({ open, initialQuery, onClose }: CommandMenu
 
   const entries = useMemo<Entry[]>(() => {
     if (!open) return [];
-    const walletEntry = (address: string, marks: Mark[], hint: ReactNode): Entry => ({
+    const walletEntry = (address: string, marks: Mark[], hint: ReactNode, icon?: ReactNode): Entry => ({
       to: walletPath(address),
       content: () => (
         <>
-          <Identicon address={address} size={20} />
+          {icon}
           <MarkedAddress address={address} marks={marks} />
           {hint}
         </>
@@ -225,7 +224,7 @@ export default function CommandMenu({ open, initialQuery, onClose }: CommandMenu
         to: program.path,
         name: program.title,
         hint: program.audience,
-        icon: <Solid kind={program.solid} size={20} strokeWidth={1.2} />,
+        icon: <ProgramLogo id={program.id} size={20} />,
       })),
     ].filter(({ name, hint }) => `${name} ${hint}`.toLowerCase().includes(text));
 
@@ -237,20 +236,20 @@ export default function CommandMenu({ open, initialQuery, onClose }: CommandMenu
     const monthEntries = PAID_PROGRAMS.flatMap((id, i) => {
       const label = month && Object.keys(months[i]).find((candidate) => coversMonth(candidate, month));
       if (!label) return [];
-      const { name, path, solid } = PROGRAMS[id];
+      const { name, path } = PROGRAMS[id];
       return [
         {
           to: `${path}?month=${encodeURIComponent(label)}`,
           name: `${name}, ${formatMonthLabel(label)}`,
           hint: `${formatPNKWhole(months[i][label])} PNK`,
-          icon: <Solid kind={solid} size={20} strokeWidth={1.2} />,
+          icon: <ProgramLogo id={id} size={20} />,
         },
       ];
     });
 
     const found = matches ?? [];
     return [
-      ...(text === "" ? recentWallets().map((address) => walletEntry(address, [], <Hint>Recent</Hint>)) : []),
+      ...(text === "" ? recentWallets().map((address) => walletEntry(address, [], <Hint>Recent</Hint>, <ClockIcon size={18} />)) : []),
       ...[...monthEntries, ...pages].map(({ to, name, hint, icon }): Entry => ({
         to,
         content: () => (

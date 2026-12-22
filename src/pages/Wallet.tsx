@@ -4,20 +4,21 @@ import styled, { useTheme } from "styled-components";
 
 import { CopyButton, Mono } from "components/Address";
 import Amount from "components/Amount";
-import { SecondaryButton } from "components/Buttons";
+import { LinkButton, SecondaryButton } from "components/Buttons";
 import TimelineChart, { ChartLegend } from "components/charts/TimelineChart";
-import { ChevronRight, DownloadIcon } from "components/Icons";
-import Identicon from "components/Identicon";
+import { ChevronRight, DownloadIcon, ExternalIcon } from "components/Icons";
 import Notice from "components/Notice";
 import { useTitle } from "components/PageHeader";
 import { Headline, Label, Muted, Panel, PanelBody, PanelHead } from "components/Panel";
-import Solid from "components/Solid";
+import ProgramLogo from "components/ProgramLogo";
 import TagAddress from "components/TagAddress";
 import WalletSearch from "components/WalletSearch";
+import { COURT_URL } from "consts/index";
 import { PAID_PROGRAMS, PaidProgramId, PROGRAMS } from "consts/programs";
 import { useCurateRewards } from "hooks/useCurateRewards";
 import { useSnapshotWallets } from "hooks/usePaidWallets";
 import { usePohRewards } from "hooks/usePohRewards";
+import { UnclaimedState, useUnclaimedStaking } from "hooks/useUnclaimedStaking";
 import { useStakingRewards } from "hooks/useStakingRewards";
 import { NARROW } from "styles/global";
 import { isAddress, rememberWallet } from "utils/address";
@@ -92,6 +93,7 @@ const Split = styled.dl`
   border: 1px solid ${({ theme }) => theme.line};
 
   > div {
+    position: relative;
     padding: 16px 20px;
     background: ${({ theme }) => theme.surface};
   }
@@ -131,17 +133,45 @@ const Split = styled.dl`
   }
 `;
 
+// Along the bottom edge, so the box is as tall while loading as after.
 const Bar = styled.div`
-  height: 4px;
-  margin-top: 10px;
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
   overflow: hidden;
-  border-radius: 2px;
   background: ${({ theme }) => theme.sunken};
 
   > div {
     height: 100%;
     background: ${({ theme }) => theme.accent};
     transition: width 0.25s ease;
+  }
+`;
+
+const Claim = styled.div<{ $waiting?: boolean; $checking?: boolean }>`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  min-height: 78px;
+  margin-bottom: 20px;
+  padding: 14px 28px;
+  border-radius: 16px;
+  font-size: 15px;
+  color: ${({ theme }) => theme.textSoft};
+  background: ${({ theme, $waiting }) => ($waiting ? theme.accentSoft : theme.surface)};
+  border: 1px solid ${({ theme, $waiting }) => ($waiting ? theme.accentSoft : theme.line)};
+
+  b {
+    display: block;
+    font-weight: 620;
+    color: ${({ theme }) => theme.text};
+  }
+
+  ${NARROW} {
+    min-height: ${({ $checking }) => ($checking ? "152px" : "0")};
+    padding: 16px;
   }
 `;
 
@@ -298,6 +328,7 @@ function LineDetail({ line }: { line: WalletLine }) {
 }
 
 const FIRST_LINES = 20;
+const NOT_CLAIMED = "Not claimed yet";
 
 // How many payments of each kind a month has, and what they add up to.
 function kindTotals(lines: WalletLine[]) {
@@ -322,6 +353,7 @@ function MonthBlock({ month, startOpen }: { month: WalletMonth; startOpen: boole
         <b>{formatMonthLabel(month.label)}</b>
         <Muted>
           {month.lines.length === 1 ? month.lines[0].kind : `${month.lines.length.toLocaleString()} payments`}
+          {month.lines.some((line) => line.note === NOT_CLAIMED) && ", not claimed yet"}
         </Muted>
         <span>
           <Amount wei={month.total} />
@@ -370,12 +402,12 @@ function MonthBlock({ month, startOpen }: { month: WalletMonth; startOpen: boole
 
 const ProgramHistory = memo(function ProgramHistory({ program }: { program: WalletProgram }) {
   const theme = useTheme();
-  const { name, path, solid } = PROGRAMS[program.program];
+  const { name, path } = PROGRAMS[program.program];
   return (
     <Panel>
       <ProgramHead>
         <span style={{ display: "flex", color: theme[program.program] }}>
-          <Solid kind={solid} size={32} strokeWidth={1.4} />
+          <ProgramLogo id={program.program} size={26} />
         </span>
         <h2>
           <Link to={path} style={{ color: "inherit" }}>
@@ -400,6 +432,74 @@ interface Loading {
   errors: string[];
   wallet: WalletProgram | null;
   retry: () => void;
+}
+
+const sumOf = (months: { amount: bigint }[]) => months.reduce((sum, { amount }) => sum + amount, 0n);
+
+// Staking rewards wait in a contract until the juror claims them. The box keeps
+// its place while the answer loads, so nothing below it moves.
+function ClaimStatus({ state, partial, retry }: { state: UnclaimedState; partial: boolean; retry: () => void }) {
+  if (state.phase === "checking") {
+    return (
+      <Claim $checking role="status">
+        Checking which Staking rewards are claimed…
+      </Claim>
+    );
+  }
+  if (state.phase === "error") {
+    return (
+      <Claim role="alert">
+        Couldn't check which Staking rewards are still to be claimed.
+        <SecondaryButton type="button" onClick={retry}>
+          Try again
+        </SecondaryButton>
+      </Claim>
+    );
+  }
+  const mainnet = sumOf(state.mainnet);
+  const gnosis = sumOf(state.gnosis);
+  if (mainnet + gnosis === 0n) {
+    return (
+      <Claim role="status">
+        {partial
+          ? "The Staking rewards that loaded are all claimed. Some months are missing."
+          : "All Staking rewards of this wallet are claimed."}
+      </Claim>
+    );
+  }
+  const where =
+    mainnet > 0n && gnosis > 0n
+      ? `${formatPNK(mainnet)} on Ethereum Mainnet and ${formatPNK(gnosis)} on Gnosis. Claim on each network in Kleros Court.`
+      : `On ${mainnet > 0n ? "Ethereum Mainnet" : "Gnosis"}. Claim in Kleros Court with this wallet.`;
+  return (
+    <Claim $waiting role="status">
+      <span>
+        <b>{formatPNK(mainnet + gnosis)} PNK of Staking rewards not claimed yet</b>
+        {where}
+      </span>
+      <LinkButton href={COURT_URL} target="_blank" rel="noreferrer">
+        Open Kleros Court <ExternalIcon size={14} />
+      </LinkButton>
+    </Claim>
+  );
+}
+
+// The staking history with the payments still to be claimed marked as such.
+function markUnclaimed(program: WalletProgram | null, state: UnclaimedState): WalletProgram | null {
+  if (program === null || state.phase !== "done") return program;
+  const waiting = {
+    "Ethereum Mainnet": new Set(state.mainnet.map(({ label }) => label)),
+    Gnosis: new Set(state.gnosis.map(({ label }) => label)),
+  } as Record<string, Set<string>>;
+  return {
+    ...program,
+    months: program.months.map((month) => ({
+      ...month,
+      lines: month.lines.map((line) =>
+        waiting[line.source ?? ""]?.has(month.label) ? { ...line, note: NOT_CLAIMED } : line
+      ),
+    })),
+  };
 }
 
 const NOT_PAID: Pick<Loading, "phase" | "errors" | "wallet"> = { phase: "done", errors: [], wallet: null };
@@ -465,6 +565,8 @@ function WalletProfile({ address }: { address: string }) {
   useEffect(() => rememberWallet(address), [address]);
 
   const stakingPaid = useMemo(() => staking.data && stakingWallet(staking.data, address), [staking.data, address]);
+  const { state: unclaimed, retry: checkAgain } = useUnclaimedStaking(stakingPaid ? staking.data : null, address);
+  const stakingShown = useMemo(() => markUnclaimed(stakingPaid, unclaimed), [stakingPaid, unclaimed]);
   const curatePaid = useMemo(() => curate.data && curateWallet(curate.data, address), [curate.data, address]);
   const pohPaid = useMemo(() => poh.data && pohWallet(poh.data, address), [poh.data, address]);
   const states: Record<PaidProgramId, Loading> = {
@@ -499,10 +601,12 @@ function WalletProfile({ address }: { address: string }) {
     );
   }
 
+  // What the page is made of depends on the list, so nothing is drawn before it.
+  const listing = known.phase === "fetching";
+
   return (
     <>
       <Identity>
-        <Identicon address={address} size={52} />
         <div>
           <h1>
             <Mono>{address}</Mono>
@@ -531,7 +635,17 @@ function WalletProfile({ address }: { address: string }) {
         </Notice>
       )}
 
-      {!neverPaid && (
+      {(stakingPaid || (listed?.staking.has(address) && staking.phase === "fetching")) && (
+        <ClaimStatus state={unclaimed} partial={(staking.data?.missing.length ?? 0) > 0} retry={checkAgain} />
+      )}
+
+      {listing && (
+        <Muted role="status" style={{ display: "block", minHeight: "100vh" }}>
+          Checking this wallet…
+        </Muted>
+      )}
+
+      {!listing && !neverPaid && (
         <Panel>
           <PanelBody>
             <Label>{loading ? "Found so far" : "Total rewards"}</Label>
@@ -539,12 +653,12 @@ function WalletProfile({ address }: { address: string }) {
               {formatPNKWhole(total)}
               <small>PNK</small>
             </Headline>
-            {!loading && latest && (
-              <Label style={{ marginTop: 8 }}>
-                Latest: {formatPNK(latest.amounts.reduce((sum, amount) => sum + amount, 0n))} PNK for{" "}
-                {formatMonthLabel(latest.label)}
-              </Label>
-            )}
+            <Label style={{ marginTop: 8 }}>
+              {loading
+                ? "Still checking"
+                : latest &&
+                  `Latest: ${formatPNK(latest.amounts.reduce((sum, amount) => sum + amount, 0n))} PNK for ${formatMonthLabel(latest.label)}`}
+            </Label>
             <Split style={timeline.length < 2 ? { marginBottom: 0 } : undefined}>
               {PAID_PROGRAMS.map((id) => (
                 <SplitItem key={id} id={id} state={states[id]} />
@@ -579,9 +693,13 @@ function WalletProfile({ address }: { address: string }) {
         </Notice>
       )}
 
-      {paid.map((program) => (
-        <ProgramHistory key={program.program} program={program} />
-      ))}
+      {!listing &&
+        paid.map((program) => (
+          <ProgramHistory
+            key={program.program}
+            program={program.program === "staking" && stakingShown ? stakingShown : program}
+          />
+        ))}
 
       <Lookup>
         <h2>Look up another wallet</h2>

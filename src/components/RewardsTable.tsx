@@ -9,7 +9,7 @@ import { HEADER_HEIGHT, NARROW, NARROW_QUERY, TABLE_SCROLLS } from "styles/globa
 import { CellValue, Row, layoutSpans, matchesSearch, sortRows, totalSecond } from "utils/table";
 
 import Amount from "./Amount";
-import { IconButton } from "./Buttons";
+import { IconButton, SecondaryButton } from "./Buttons";
 import { ChevronLeft, ChevronRight, SearchIcon } from "./Icons";
 import { Muted } from "./Panel";
 
@@ -158,7 +158,7 @@ const Table = styled.table`
   thead th:last-child { border-top-right-radius: 13px; }
 
   td {
-    height: 44px;
+    height: 40px;
     border-bottom: 1px solid ${({ theme }) => theme.line};
     transition: background 0.1s ease;
   }
@@ -193,6 +193,10 @@ const Table = styled.table`
   ${NARROW} {
     th, td {
       padding: 0 14px;
+    }
+
+    td {
+      height: 44px;
     }
 
     tr > :first-child { padding-left: 14px; }
@@ -342,6 +346,8 @@ interface RewardsTableProps {
   // What the search looks in, when it is more than the first column's value.
   searchText?: (row: Row) => string;
   defaultSortKey?: string;
+  // Show this many rows with a button for the rest, in place of pages.
+  preview?: number;
   // Optional all-rows totals row, one cell per column (pre-formatted).
   footer?: ReactNode[];
   // Optional legend or action shown right of the row count.
@@ -363,6 +369,7 @@ export default function RewardsTable({
   rowHref,
   searchText,
   defaultSortKey,
+  preview,
   footer: givenFooter,
   aside,
   empty = "Nothing here yet.",
@@ -377,6 +384,7 @@ export default function RewardsTable({
   const [internalSearch, setInternalSearch] = useKept(`${caption} search`, "");
   const search = controlledSearch ?? internalSearch;
   const setSearch = onSearchChange ?? setInternalSearch;
+  const [all, setAll] = useKept(`${caption} all`, false);
   const [page, setPage] = useKept(`${caption} page`, 0);
 
   // The last column is the total. On a phone it moves next to the first, so the
@@ -401,10 +409,12 @@ export default function RewardsTable({
 
   const [scroller, hasMore] = useMoreToTheRight();
 
-  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  // A search shows all it found.
+  const pageSize = preview === undefined ? PAGE_SIZE : all || search.trim() !== "" ? Infinity : preview;
+  const totalPages = preview === undefined ? Math.max(1, Math.ceil(sorted.length / PAGE_SIZE)) : 1;
   const safePage = Math.min(page, totalPages - 1);
   const first = safePage * PAGE_SIZE;
-  const pageRows = sorted.slice(first, first + PAGE_SIZE);
+  const pageRows = sorted.slice(first, first + pageSize);
 
   function handleSort(key: string) {
     if (sortKey === key) setSortAsc(!sortAsc);
@@ -512,6 +522,13 @@ export default function RewardsTable({
           </Table>
         </Scroll>
         </Edge>
+        {preview !== undefined && pageRows.length < sorted.length && (
+          <Pager as="div">
+            <SecondaryButton type="button" onClick={() => setAll(true)}>
+              Show all {sorted.length.toLocaleString()} {noun[1]}
+            </SecondaryButton>
+          </Pager>
+        )}
         {totalPages > 1 && (
           <Pager aria-label="Table pages">
             <span>

@@ -22,7 +22,6 @@ import { useScope } from "hooks/useScope";
 import { walletPath } from "utils/address";
 import {
   downloadBlob,
-  formatDuration,
   formatMonthLabel,
   monthSearchText,
   formatMonthsStat,
@@ -169,12 +168,6 @@ export default function PohRewards() {
     return { maxTotal, footer };
   }, [data, isMonths]);
 
-  const badge = useMemo(() => {
-    if (!data || data.months.length === 0) return undefined;
-    const span = monthSpan(data.months[data.months.length - 1].label, data.months[0].label);
-    return `${span === null ? "" : `Running ${formatDuration(span)} · `}one claim per human`;
-  }, [data]);
-
   function downloadCsv() {
     const header = isMonths
       ? ["Month", "Humans rewarded", "Airdrop (PNK)", "Stake bonus (PNK)", "Total (PNK)"]
@@ -199,12 +192,10 @@ export default function PohRewards() {
     <>
       <PageHeader
         program={PROGRAMS.poh}
-        badge={phase === "done" ? badge : undefined}
         description={
           <>
-            Every <strong>verified human</strong> can claim a PNK airdrop once. Keeping at least 1,200 PNK staked in the
-            Humanity court for six months earns a <strong>stake bonus</strong> of 1,200 PNK more, counted in the month
-            the six months ended.
+            Every <strong>verified human</strong> can claim a PNK airdrop once, and earn a <strong>stake bonus</strong>{" "}
+            for keeping PNK staked for six months.
           </>
         }
       />
@@ -223,42 +214,48 @@ export default function PohRewards() {
           {unknownMonth !== null && (
             <Notice>No Proof of Humanity rewards for {formatMonthLabel(unknownMonth)}. Showing all months.</Notice>
           )}
-          <PohOverview data={data} month={month ?? undefined} onSelect={(label) => open({ view: "month", month: label })} />
-          <div ref={explorer}>
-            <ScopeBar
-              scope={scope}
-              months={monthTotals}
-              color={theme.poh}
-              onOpen={open}
-              actions={
-                <SecondaryButton type="button" onClick={downloadCsv}>
-                  <DownloadIcon /> CSV
-                </SecondaryButton>
+          <PohOverview
+            data={data}
+            month={month ?? undefined}
+            onSelect={(label) => open({ view: "month", month: label })}
+          >
+            <div ref={explorer}>
+              <ScopeBar
+                scope={scope}
+                months={monthTotals}
+                color={theme.poh}
+                onOpen={open}
+                actions={
+                  <SecondaryButton type="button" onClick={downloadCsv}>
+                    <DownloadIcon /> CSV
+                  </SecondaryButton>
+                }
+              />
+            </div>
+            {!isMonths && <StatsRow stats={scopeStats(month, data)} />}
+            <RewardsTable
+              key={month ?? scope.view}
+              caption={isMonths ? "Proof of Humanity rewards by month" : "Proof of Humanity rewards by recipient"}
+              columns={isMonths && monthly ? monthlyColumns(monthly.maxTotal, theme.poh) : walletColumns}
+              rows={rows}
+              defaultSortKey={isMonths ? "month" : undefined}
+              preview={isMonths ? 12 : undefined}
+              noun={isMonths ? ["month", "months"] : ["recipient", "recipients"]}
+              searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
+              searchText={isMonths ? rowSearchText : undefined}
+              search={isMonths ? monthSearch : recipientSearch}
+              onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
+              footer={isMonths && monthly ? monthly.footer : undefined}
+              rowHref={(row) =>
+                isMonths ? `/poh?month=${encodeURIComponent(String(row.month))}` : walletPath(String(row.addr))
               }
             />
-          </div>
-          {!isMonths && <StatsRow stats={scopeStats(month, data)} />}
-          <RewardsTable
-            key={month ?? scope.view}
-            caption={isMonths ? "Proof of Humanity rewards by month" : "Proof of Humanity rewards by recipient"}
-            columns={isMonths && monthly ? monthlyColumns(monthly.maxTotal, theme.poh) : walletColumns}
-            rows={rows}
-            defaultSortKey={isMonths ? "month" : undefined}
-            noun={isMonths ? ["month", "months"] : ["recipient", "recipients"]}
-            searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
-            searchText={isMonths ? rowSearchText : undefined}
-            search={isMonths ? monthSearch : recipientSearch}
-            onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
-            footer={isMonths && monthly ? monthly.footer : undefined}
-            rowHref={(row) =>
-              isMonths ? `/poh?month=${encodeURIComponent(String(row.month))}` : walletPath(String(row.addr))
-            }
-          />
-          <Foot>
-            {isMonths ? "Open a month to see everyone it paid. " : "Open a recipient to see their payments. "}
-            Stake bonus payments come from {data.bonusSnapshots} monthly snapshot{data.bonusSnapshots === 1 ? "" : "s"} on
-            IPFS.
-          </Foot>
+            <Foot>
+              {isMonths ? "Open a month to see everyone it paid. " : "Open a recipient to see their payments. "}
+              The stake bonus is for keeping at least 1,200 PNK staked in the Humanity court for six months, and counts in
+              the month those ended.
+            </Foot>
+          </PohOverview>
         </>
       )}
     </>

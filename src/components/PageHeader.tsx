@@ -5,19 +5,13 @@ import { Program } from "consts/programs";
 import { NARROW } from "styles/global";
 
 import { Chip, Prose } from "./Panel";
-import Solid from "./Solid";
+import ProgramLogo from "./ProgramLogo";
 
 const Wrap = styled.header`
   display: flex;
   align-items: flex-start;
   gap: 24px;
   margin-bottom: 28px;
-
-  > svg {
-    flex: none;
-    margin-top: 2px;
-    color: var(--program);
-  }
 
   ${NARROW} {
     flex-direction: column;
@@ -34,11 +28,15 @@ const TitleRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 10px;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+
+  > svg {
+    color: var(--program);
+  }
 
   h1 {
-    font-size: 30px;
+    font-size: 28px;
   }
 
   ${Chip} {
@@ -67,9 +65,9 @@ export default function PageHeader({ program, description, badge, actions }: Pag
   useTitle(program.title);
   return (
     <Wrap style={{ "--program": theme[program.id] } as React.CSSProperties}>
-      <Solid kind={program.solid} size={48} strokeWidth={1.4} />
       <Titles>
         <TitleRow>
+          <ProgramLogo id={program.id} size={30} />
           <h1>{program.title}</h1>
           {badge && <Chip>{badge}</Chip>}
         </TitleRow>

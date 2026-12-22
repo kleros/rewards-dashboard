@@ -4,19 +4,11 @@ import styled from "styled-components";
 import { shortAddress } from "utils/format";
 
 import { CheckIcon, CopyIcon } from "./Icons";
-import Identicon from "./Identicon";
 
 export const Mono = styled.span`
   font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.93em;
   letter-spacing: -0.01em;
-`;
-
-const Row = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  vertical-align: middle;
 `;
 
 const Button = styled.button`
@@ -66,12 +58,7 @@ export function CopyButton({ value, label = "Copy full address" }: { value: stri
   );
 }
 
-// An address as it reads in a table: its mark and its first and last digits.
+// An address as it reads in a table: its first and last digits.
 export function AddressLabel({ address }: { address: string }): ReactNode {
-  return (
-    <Row>
-      <Identicon address={address} />
-      <Mono title={address}>{shortAddress(address)}</Mono>
-    </Row>
-  );
+  return <Mono title={address}>{shortAddress(address)}</Mono>;
 }

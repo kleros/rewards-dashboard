@@ -23,7 +23,6 @@ import { StakingData, StakingMonthBucket, useStakingRewards } from "hooks/useSta
 import { walletPath } from "utils/address";
 import {
   downloadBlob,
-  formatDuration,
   formatMonthLabel,
   monthSearchText,
   formatMonthsStat,
@@ -69,11 +68,8 @@ function scopeStats(month: string | null, data: StakingData): Stat[] {
   let mainnet = 0n;
   let gnosis = 0n;
   if (month === null) {
-    // Count distributions, not calendar months: the first bucket combined
-    // Jan+Feb 2021, so the two figures differ by one, and every other count
-    // on the page (badge, overview, table footer) is a distribution count —
-    // a calendar-month count here would read as an off-by-one typo next to
-    // the badge. The calendar span goes in the "(over ...)" suffix instead.
+    // Distributions, not calendar months: the first one combined January and
+    // February 2021. The calendar span goes in the "(over ...)" suffix.
     const span = data.months.length > 0 ? monthSpan(data.months[data.months.length - 1], data.months[0]) : null;
     first = [{ label: "Months", value: formatMonthsStat(data.months.length, span) }];
     recipients = Object.keys(data.grandTotals).length;
@@ -214,12 +210,6 @@ export default function StakingRewards() {
     return month === null ? summaryRows(data) : monthWalletRows(data.monthData[month] ?? { mainnet: {}, gnosis: {} });
   }, [data, isMonths, month, months]);
 
-  const badge = useMemo(() => {
-    if (!data || data.months.length === 0) return undefined;
-    const span = monthSpan(data.months[data.months.length - 1], data.months[0]);
-    return `${span === null ? "" : `Running ${formatDuration(span)} · `}${data.months.length} monthly distributions`;
-  }, [data]);
-
   const maxTotal = Object.values(monthTotals).reduce((max, total) => (total > max ? total : max), 0n);
   const sum = (key: string) => months.reduce((total, row) => total + (row[key] as bigint), 0n);
 
@@ -238,7 +228,6 @@ export default function StakingRewards() {
     <>
       <PageHeader
         program={PROGRAMS.staking}
-        badge={phase === "done" ? badge : undefined}
         description={
           <>
             Jurors who <strong>stake PNK in Kleros Court</strong> earn a monthly reward in proportion to their stake, on
@@ -267,61 +256,63 @@ export default function StakingRewards() {
             data={data}
             month={month ?? undefined}
             onSelect={(label) => open({ view: "month", month: label })}
-          />
-          <div ref={explorer}>
-            <ScopeBar
-              scope={scope}
-              months={monthTotals}
-              color={theme.staking}
-              onOpen={open}
-              actions={
-                <SecondaryButton type="button" onClick={() => exportFile(data)} disabled={exporting === "working"}>
-                  <DownloadIcon />{" "}
-                  {exporting === "working" ? "Preparing…" : month === null ? "XLSX, all months" : "XLSX"}
-                </SecondaryButton>
+          >
+            <div ref={explorer}>
+              <ScopeBar
+                scope={scope}
+                months={monthTotals}
+                color={theme.staking}
+                onOpen={open}
+                actions={
+                  <SecondaryButton type="button" onClick={() => exportFile(data)} disabled={exporting === "working"}>
+                    <DownloadIcon />{" "}
+                    {exporting === "working" ? "Preparing…" : month === null ? "XLSX, all months" : "XLSX"}
+                  </SecondaryButton>
+                }
+              />
+            </div>
+            {exporting === "failed" && (
+              <Notice tone="error" onRetry={() => exportFile(data)}>
+                The spreadsheet couldn't be made. Check your connection and try again.
+              </Notice>
+            )}
+            {!isMonths && <StatsRow stats={scopeStats(month, data)} />}
+            <RewardsTable
+              key={month ?? scope.view}
+              caption={isMonths ? "Staking rewards by month" : "Staking rewards by recipient"}
+              columns={isMonths ? monthColumns(maxTotal, theme.staking) : recipientColumns}
+              rows={rows}
+              defaultSortKey={isMonths ? "Month" : undefined}
+              preview={isMonths ? 12 : undefined}
+              noun={isMonths ? ["distribution", "distributions"] : ["recipient", "recipients"]}
+              searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
+              searchText={isMonths ? rowSearchText : undefined}
+              search={isMonths ? monthSearch : recipientSearch}
+              onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
+              // "Distributions", not "months": the combined Jan & Feb 2021 row is
+              // one distribution covering two calendar months.
+              footer={
+                isMonths
+                  ? [
+                      `All ${rows.length} distributions`,
+                      "",
+                      "",
+                      <Amount key="mainnet" wei={sum("Mainnet (PNK)")} />,
+                      <Amount key="gnosis" wei={sum("Gnosis (PNK)")} />,
+                      <Amount key="total" wei={sum("Total (PNK)")} />,
+                    ]
+                  : undefined
+              }
+              rowHref={(row) =>
+                isMonths ? `/staking?month=${encodeURIComponent(String(row.Month))}` : walletPath(String(row.Recipient))
               }
             />
-          </div>
-          {exporting === "failed" && (
-            <Notice tone="error" onRetry={() => exportFile(data)}>
-              The spreadsheet couldn't be made. Check your connection and try again.
-            </Notice>
-          )}
-          {!isMonths && <StatsRow stats={scopeStats(month, data)} />}
-          <RewardsTable
-            key={month ?? scope.view}
-            caption={isMonths ? "Staking rewards by month" : "Staking rewards by recipient"}
-            columns={isMonths ? monthColumns(maxTotal, theme.staking) : recipientColumns}
-            rows={rows}
-            defaultSortKey={isMonths ? "Month" : undefined}
-            noun={isMonths ? ["distribution", "distributions"] : ["recipient", "recipients"]}
-            searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
-            searchText={isMonths ? rowSearchText : undefined}
-            search={isMonths ? monthSearch : recipientSearch}
-            onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
-            // "Distributions", not "months": the combined Jan & Feb 2021 row is
-            // one distribution covering two calendar months.
-            footer={
-              isMonths
-                ? [
-                    `All ${rows.length} distributions`,
-                    "",
-                    "",
-                    <Amount key="mainnet" wei={sum("Mainnet (PNK)")} />,
-                    <Amount key="gnosis" wei={sum("Gnosis (PNK)")} />,
-                    <Amount key="total" wei={sum("Total (PNK)")} />,
-                  ]
-                : undefined
-            }
-            rowHref={(row) =>
-              isMonths ? `/staking?month=${encodeURIComponent(String(row.Month))}` : walletPath(String(row.Recipient))
-            }
-          />
-          <Foot>
-            {isMonths
-              ? "Open a month to see everyone it paid."
-              : "Open a recipient to see everything that wallet was paid, across all programs."}
-          </Foot>
+            <Foot>
+              {isMonths
+                ? "Open a month to see everyone it paid."
+                : "Open a recipient to see everything that wallet was paid, across all programs."}
+            </Foot>
+          </StakingOverview>
         </>
       )}
     </>

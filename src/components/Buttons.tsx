@@ -47,3 +47,14 @@ export const IconButton = styled(SecondaryButton)`
   width: 38px;
   padding: 0;
 `;
+
+export const LinkButton = styled.a`
+  ${base}
+  color: ${({ theme }) => theme.onAccent};
+  background: ${({ theme }) => theme.accent};
+
+  &:hover {
+    text-decoration: none;
+    background: ${({ theme }) => theme.accentHover};
+  }
+`;

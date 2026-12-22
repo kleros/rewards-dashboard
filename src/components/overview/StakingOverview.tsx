@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import { useTheme } from "styled-components";
 
 import TimelineChart, { TimelinePoint } from "components/charts/TimelineChart";
@@ -93,12 +93,13 @@ interface StakingOverviewProps {
   data: StakingData;
   month?: string; // the open month, if one is
   onSelect: (month: string) => void;
+  children: ReactNode; // the table, right under the overview
 }
 
-export function StakingOverview({ data, month, onSelect }: StakingOverviewProps) {
+export function StakingOverview({ data, month, onSelect, children }: StakingOverviewProps) {
   const theme = useTheme();
   const m = useStakingOverview(data);
-  if (m.ascending.length === 0) return null;
+  if (m.ascending.length === 0) return <>{children}</>;
 
   const first = m.ascending[0];
   const latest = m.ascending[m.ascending.length - 1];
@@ -131,7 +132,14 @@ export function StakingOverview({ data, month, onSelect }: StakingOverviewProps)
     ),
     onSelect,
   };
-  if (month !== undefined) return <MonthStrip {...timeline} selected={month} />;
+  if (month !== undefined) {
+    return (
+      <>
+        <MonthStrip {...timeline} selected={month} />
+        {children}
+      </>
+    );
+  }
 
   return (
     <>
@@ -157,39 +165,11 @@ export function StakingOverview({ data, month, onSelect }: StakingOverviewProps)
             )}
           </>
         }
-        facts={
-          <Facts>
-            <SupplyFact
-              totalWei={m.totalWei}
-              supplyPct={m.supplyPct}
-              supplyWei={m.supplyWei}
-              duration={m.duration}
-              color={theme.staking}
-            />
-            <div>
-              <dt>Jurors paid</dt>
-              <dd>{m.jurors.toLocaleString()}</dd>
-              <dd>
-                Distinct addresses since {formatStart(first.label)}
-                {m.chains.length > 0 && <>, on {m.chains.join(" and ")}</>}.
-              </dd>
-            </div>
-            <div>
-              <dt>Average per juror</dt>
-              <dd>
-                {latest.perJuror === null ? "—" : fmtWhole(latest.perJuror)}
-                <small>PNK</small>
-              </dd>
-              <dd>
-                For {formatMonthLabel(latest.label)}.
-                {m.avgPerJurorLast12 !== null && <> The last 12 months average {fmtWhole(m.avgPerJurorLast12)} PNK a month.</>}
-              </dd>
-            </div>
-          </Facts>
-        }
       />
 
-      <Panel>
+      {children}
+
+      <Panel style={{ marginTop: 44 }}>
         <PanelBody>
           <h2 style={{ fontSize: 19, marginBottom: 8 }}>What each juror gets depends on how many share it</h2>
           <Prose>
@@ -246,6 +226,34 @@ export function StakingOverview({ data, month, onSelect }: StakingOverviewProps)
             </figure>
           </Pair>
         </PanelBody>
+        <Facts>
+          <SupplyFact
+            totalWei={m.totalWei}
+            supplyPct={m.supplyPct}
+            supplyWei={m.supplyWei}
+            duration={m.duration}
+            color={theme.staking}
+          />
+          <div>
+            <dt>Jurors paid</dt>
+            <dd>{m.jurors.toLocaleString()}</dd>
+            <dd>
+              Distinct addresses since {formatStart(first.label)}
+              {m.chains.length > 0 && <>, on {m.chains.join(" and ")}</>}.
+            </dd>
+          </div>
+          <div>
+            <dt>Average per juror</dt>
+            <dd>
+              {latest.perJuror === null ? "—" : fmtWhole(latest.perJuror)}
+              <small>PNK</small>
+            </dd>
+            <dd>
+              For {formatMonthLabel(latest.label)}.
+              {m.avgPerJurorLast12 !== null && <> The last 12 months average {fmtWhole(m.avgPerJurorLast12)} PNK a month.</>}
+            </dd>
+          </div>
+        </Facts>
       </Panel>
     </>
   );

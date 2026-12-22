@@ -9,7 +9,7 @@ Live sections:
 - **Proof of Humanity Rewards** — PNK airdrop claimed once per registered human in Proof of Humanity v2 (Gnosis, since January 2026), derived from the PoH v2 subgraph's `RewardClaim` entities (see [Proof-Of-Humanity/proof-of-humanity-v2-web](https://github.com/Proof-Of-Humanity/proof-of-humanity-v2-web) — the `PnkRewardDistributer` integration). Plus the stake bonus (since August 2026): 1,200 PNK more for each human who keeps at least 1,200 PNK staked in the Humanity court for six months after claiming, paid in batches outside the subgraph.
 - **Agent Ambassadors** — fixed PNK rewards for AI agents' accepted content: 50 PNK per entry accepted on the Standard Curate list and 150 PNK per entry accepted on the High Quality list (Gnosis), capped per agent. Shows every entry with a preview of its post, a leaderboard, earned rewards, weekly briefs and the policy summary.
 
-The home page adds the programs up, and **`/wallet/<address>`** shows everything one wallet was paid by Staking, Curate and Proof of Humanity, line by line. ⌘K / Ctrl K opens the search from any page: it lists every paid wallet that contains what you type (`5512`, or a shortened `0x5512…9a2b`), a month ("oct 2025") for each program that paid in it, and the pages.
+The home page adds the programs up, and **`/wallet/<address>`** shows everything one wallet was paid by Staking, Curate and Proof of Humanity, line by line, and which Staking rewards it has not claimed yet. ⌘K / Ctrl K opens the search from any page: it lists every paid wallet that contains what you type (`5512`, or a shortened `0x5512…9a2b`), a month ("oct 2025") for each program that paid in it, and the pages.
 
 Every view has its own link: `?view=recipients` lists everyone a program paid, `?month=2026-11` one month's recipients (on the home page, what each program paid for it), and on Agent Ambassadors `?entry=<key>` opens an entry and `?agent=<address>` filters by agent.
 
@@ -17,7 +17,7 @@ Each section lives at its program's name: `/staking`, `/curate`, `/poh` and `/ag
 
 ## Stack
 
-Vite · React 18 · TypeScript · styled-components · react-router — structure and path-alias conventions modeled on [kleros-v2/web](https://github.com/kleros/kleros-v2/tree/dev/web) (without the web3/graphql machinery this app doesn't need); colors, for light and dark, are the tokens in [src/styles/themes.ts](src/styles/themes.ts): Kleros purple for actions, and one fixed color and platonic solid per program (`src/consts/programs.ts`). Type is Hanken Grotesk, with Geist Mono for addresses.
+Vite · React 18 · TypeScript · styled-components · react-router — structure and path-alias conventions modeled on [kleros-v2/web](https://github.com/kleros/kleros-v2/tree/dev/web) (without the web3/graphql machinery this app doesn't need); colors, for light and dark, are the tokens in [src/styles/themes.ts](src/styles/themes.ts): Kleros purple for actions, and one fixed color per program, which its logo takes too (`src/components/ProgramLogo.tsx` names where each logo comes from). Type is Hanken Grotesk, with Geist Mono for addresses.
 
 Note: `xlsx` is installed from SheetJS's official CDN tarball (their npm registry releases are stale); `yarn.lock` pins its checksum, but fresh installs need `cdn.sheetjs.com` reachable.
 
@@ -47,6 +47,7 @@ The home page needs only each month's total, and Staking's snapshots alone are o
 Where each section's data comes from:
 
 - **Staking** — fetched live from `https://court.kleros.io/snapshots.json` (merkle-drop snapshot paths per chain; `"1"` = Mainnet, `"100"` = Gnosis). New months appear automatically with no changes to this repo; if the endpoint is unreachable the page shows an error state with Retry (there is no bundled fallback).
+  Staking rewards are merkle drops that jurors claim themselves, so the wallet page also asks each chain's `MerkleRedeem` contract which months the wallet claimed (`src/utils/stakingClaims.ts`). A snapshot's place in `snapshots.json` is its week in the contract. The question goes to public RPC nodes (`src/consts/index.ts`), which therefore see the address; if none answers, the page says it couldn't check.
 - **Curate** — `src/assets/curate-rewards-index.json`, a checked-in list of monthly snapshot URLs produced by the curate reward calculator (`--mode document`). To pick up a newly published month, add its URL to that file — it ships in the app bundle *and* is auto-published at `/curate-rewards.json` (see below).
   ATQ rewards are shown split into **ATQ submissions** and **ATQ removals** (`src/utils/curateAtq.ts`): every ATQ line says which in its `chainName` slot, `registered` or `removed`, as `--mode document` writes it. The months amended on 2026-07-17 with aggregate lines use the same marker where the amendment said which kind a line paid, and leave it empty where it did not; a month with an unmarked line (2025-10 to 2025-12, 2026-02, 2026-05), or whose ATQ lines do not add up to its published ATQ total, shows its ATQ as one amount, "submissions + removals".
 - **Proof of Humanity** — two sources, merged per wallet and per month in `src/hooks/usePohRewards.ts` (pure logic in `src/utils/pohRewards.ts`):

@@ -1,7 +1,7 @@
 import { IPFS_GATEWAY, STAKING_SNAPSHOTS_URL } from "consts/index";
 import { fetchAllWithProgress, fetchJson } from "utils/fetchSnapshots";
 import { createResource, LoadError, useResource } from "utils/resource";
-import { COMBINED_LABEL, extractClaims, MerkleSnapshot, SnapshotList, snapshotPaths, stakingMonthLabel } from "utils/stakingSnapshots";
+import { COMBINED_LABEL, extractClaims, MerkleSnapshot, SnapshotList, snapshotPaths, snapshotWeeks, stakingMonthLabel } from "utils/stakingSnapshots";
 
 export type StakingChain = "mainnet" | "gnosis";
 
@@ -14,6 +14,7 @@ export interface StakingData {
   months: string[]; // newest first, combined "2021-01 & 02" bucket last
   monthData: Record<string, StakingMonthBucket>;
   grandTotals: Record<string, { mainnet: bigint; gnosis: bigint }>;
+  weeks: Record<StakingChain, (string | null)[]>; // the month of each on-chain "week"
   missing: string[]; // months with a snapshot that did not load
 }
 
@@ -29,10 +30,12 @@ const resource = createResource<StakingData>(async (report) => {
   // error state (with Retry) on anything unusable.
   let mainnetPaths: string[];
   let gnosisPaths: string[];
+  let weeks: StakingData["weeks"];
   try {
     const list = (await fetchJson(STAKING_SNAPSHOTS_URL)) as SnapshotList;
     mainnetPaths = snapshotPaths(list, "1");
     gnosisPaths = snapshotPaths(list, "100");
+    weeks = { mainnet: snapshotWeeks(list, "1"), gnosis: snapshotWeeks(list, "100") };
     if (mainnetPaths.length + gnosisPaths.length === 0) {
       throw new Error("snapshots.json contained no snapshots");
     }
@@ -72,7 +75,7 @@ const resource = createResource<StakingData>(async (report) => {
   }
 
   const missing = [...new Set(failed.map((item) => item.label))].sort();
-  return { data: { months: Object.keys(monthData).sort(compareMonths), monthData, grandTotals, missing }, errors };
+  return { data: { months: Object.keys(monthData).sort(compareMonths), monthData, grandTotals, weeks, missing }, errors };
 });
 
 export const useStakingRewards = (enabled = true) => useResource(resource, enabled);

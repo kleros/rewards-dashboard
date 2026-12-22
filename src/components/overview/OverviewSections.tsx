@@ -5,31 +5,21 @@ import TimelineChart, { ChartLegend, TimelinePoint, TimelineSeries } from "compo
 import { Headline, Label, Meter, Panel, PanelBody, PanelHead, Prose } from "components/Panel";
 import { formatMonthLabel, formatPNKWhole, formatStart } from "utils/format";
 
-// The overview every program page opens with: one headline figure and what it
-// means, the monthly timeline, and the supporting facts.
+// The overview every program page opens with: the latest payout beside the
+// monthly timeline. The table follows it, and the supporting facts come last.
 
 const Top = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  align-items: end;
-  gap: 20px 48px;
-  margin-bottom: 32px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
+  gap: 24px 44px;
 
   @media (max-width: 860px) {
-    grid-template-columns: 1fr;
-    margin-bottom: 24px;
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 
-const Latest = styled.div`
-  margin-top: 14px;
-  font-size: 15px;
-  color: ${({ theme }) => theme.textSoft};
-
-  b {
-    font-weight: 650;
-    color: ${({ theme }) => theme.text};
-  }
+const Latest = styled(Prose)`
+  margin: 12px 0;
 `;
 
 // "6% less than Oct 2026", for a payout next to the one before it.
@@ -57,10 +47,9 @@ interface OverviewProps extends TimelineProps {
   value: string; // PNK
   latest: ReactNode;
   note: ReactNode;
-  facts: ReactNode;
 }
 
-export function Overview({ label, value, latest, note, facts, points, series, title, onSelect }: OverviewProps) {
+export function Overview({ label, value, latest, note, points, series, title, onSelect }: OverviewProps) {
   return (
     <Panel>
       <PanelBody>
@@ -72,18 +61,19 @@ export function Overview({ label, value, latest, note, facts, points, series, ti
               <small>PNK</small>
             </Headline>
             <Latest>{latest}</Latest>
+            <Prose>{note}</Prose>
           </div>
-          <Prose>{note}</Prose>
+          <div>
+            <PanelHead style={{ marginBottom: 4 }}>
+              <Label>
+                {title}, {range(points)}
+              </Label>
+              {series.length > 1 && <ChartLegend series={series} />}
+            </PanelHead>
+            <TimelineChart name={title} points={points} series={series} height={230} unit="PNK" onSelect={onSelect} labelPeak />
+          </div>
         </Top>
-        <PanelHead>
-          <Label>
-            {title}, {range(points)}
-          </Label>
-          {series.length > 1 && <ChartLegend series={series} />}
-        </PanelHead>
-        <TimelineChart name={title} points={points} series={series} height={280} unit="PNK" onSelect={onSelect} labelPeak />
       </PanelBody>
-      {facts}
     </Panel>
   );
 }

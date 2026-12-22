@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import { useTheme } from "styled-components";
 
 import TimelineChart, { TimelinePoint } from "components/charts/TimelineChart";
@@ -78,19 +78,21 @@ interface PohOverviewProps {
   data: PohData;
   month?: string; // the open month, if one is
   onSelect: (month: string) => void;
+  children: ReactNode; // the table, right under the overview
 }
 
-export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
+export function PohOverview({ data, month, onSelect, children }: PohOverviewProps) {
   const theme = useTheme();
   const m = usePohOverview(data);
-  if (m.ascending.length === 0) return null;
+  if (m.ascending.length === 0) return <>{children}</>;
 
   const first = m.ascending[0];
-  const latest = m.ascending[m.ascending.length - 1];
-  const previous = m.ascending[m.ascending.length - 2];
+  // Claims come in live, so the newest month can still be filling up. The last
+  // full one leads.
+  const newest = m.ascending[m.ascending.length - 1];
+  const latest = m.ascending.filter((row) => !isRunningMonth(row.label)).pop() ?? newest;
+  const previous = m.ascending[m.ascending.indexOf(latest) - 1];
   const hasBonus = m.bonuses > 0;
-  // Claims come in live, so the current month is still filling up.
-  const running = isRunningMonth(latest.label);
 
   // With no stake bonus loaded the airdrop is the only series, and the chart
   // title names it.
@@ -115,27 +117,31 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
     ),
     onSelect,
   };
-  if (month !== undefined) return <MonthStrip {...timeline} selected={month} />;
+  if (month !== undefined) {
+    return (
+      <>
+        <MonthStrip {...timeline} selected={month} />
+        {children}
+      </>
+    );
+  }
 
   return (
     <>
       <Overview
         {...timeline}
-        label={`Paid for ${formatMonthLabel(latest.label)}${running ? ", so far" : ""}`}
+        label={`Paid for ${formatMonthLabel(latest.label)}${latest === newest && isRunningMonth(latest.label) ? ", so far" : ""}`}
         value={fmtWhole(latest.total)}
         latest={
           <>
             To <b>{latest.humans.toLocaleString()} humans</b>
-            {previous &&
-              (running ? (
-                <>
-                  . {formatMonthLabel(previous.label)} paid {fmtWhole(previous.total)} PNK to{" "}
-                  {previous.humans.toLocaleString()}
-                </>
-              ) : (
-                change(latest.total, previous.total, previous.label)
-              ))}
-            .
+            {previous && change(latest.total, previous.total, previous.label)}.
+            {newest !== latest && (
+              <>
+                {" "}
+                {formatMonthLabel(newest.label)} so far: {fmtWhole(newest.total)} PNK to {newest.humans.toLocaleString()}.
+              </>
+            )}
           </>
         }
         note={
@@ -159,35 +165,11 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
             )}
           </>
         }
-        facts={
-          <Facts>
-            <SupplyFact
-              totalWei={m.totalWei}
-              supplyPct={m.supplyPct}
-              supplyWei={m.supplyWei}
-              duration={m.duration}
-              color={theme.poh}
-            />
-            <div>
-              <dt>Humans who claimed</dt>
-              <dd>{m.claims.toLocaleString()}</dd>
-              <dd>Since {formatMonthLabel(first.label)}. One claim per registered human, ever.</dd>
-            </div>
-            {hasBonus && m.firstPaidMonth !== null && (
-              <div>
-                <dt>Stake bonuses paid</dt>
-                <dd>{m.bonuses.toLocaleString()}</dd>
-                <dd>
-                  {formatPNKWhole(m.bonusWei)} PNK to {m.bonusHumans.toLocaleString()} humans, since{" "}
-                  {formatMonthLabel(m.firstPaidMonth)}.
-                </dd>
-              </div>
-            )}
-          </Facts>
-        }
       />
 
-      <Panel>
+      {children}
+
+      <Panel style={{ marginTop: 44 }}>
         <PanelBody>
           <h2 style={{ fontSize: 19, marginBottom: 8 }}>
             {m.claims.toLocaleString()} humans in {m.months} month{m.months === 1 ? "" : "s"}. One claim each.
@@ -223,8 +205,8 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
               <figcaption>
                 Running total of PNK paid
                 <span>
-                  {fmtWhole(first.cumulative)} after {formatMonthLabel(first.label)}, {fmtWhole(latest.cumulative)} after{" "}
-                  {formatMonthLabel(latest.label)}
+                  {fmtWhole(first.cumulative)} after {formatMonthLabel(first.label)}, {fmtWhole(newest.cumulative)} after{" "}
+                  {formatMonthLabel(newest.label)}
                 </span>
               </figcaption>
               <TimelineChart
@@ -243,6 +225,30 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
             </figure>
           </Pair>
         </PanelBody>
+        <Facts>
+          <SupplyFact
+            totalWei={m.totalWei}
+            supplyPct={m.supplyPct}
+            supplyWei={m.supplyWei}
+            duration={m.duration}
+            color={theme.poh}
+          />
+          <div>
+            <dt>Humans who claimed</dt>
+            <dd>{m.claims.toLocaleString()}</dd>
+            <dd>Since {formatMonthLabel(first.label)}. One claim per registered human, ever.</dd>
+          </div>
+          {hasBonus && m.firstPaidMonth !== null && (
+            <div>
+              <dt>Stake bonuses paid</dt>
+              <dd>{m.bonuses.toLocaleString()}</dd>
+              <dd>
+                {formatPNKWhole(m.bonusWei)} PNK to {m.bonusHumans.toLocaleString()} humans, since{" "}
+                {formatMonthLabel(m.firstPaidMonth)}.
+              </dd>
+            </div>
+          )}
+        </Facts>
       </Panel>
     </>
   );
