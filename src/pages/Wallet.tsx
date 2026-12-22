@@ -506,7 +506,9 @@ const NOT_PAID: Pick<Loading, "phase" | "errors" | "wallet"> = { phase: "done", 
 
 function SplitItem({ id, state }: { id: PaidProgramId; state: Loading }) {
   const theme = useTheme();
-  const { phase, progress, wallet } = state;
+  const { phase, progress, wallet, errors } = state;
+  // Not finding the wallet proves nothing while a part is missing.
+  const unsure = phase === "done" && wallet === null && errors.length > 0;
   const pct = progress.total > 0 ? (progress.done / progress.total) * 100 : 0;
   return (
     <div>
@@ -533,7 +535,13 @@ function SplitItem({ id, state }: { id: PaidProgramId; state: Loading }) {
           <dd>This program didn't load.</dd>
         </>
       )}
-      {phase === "done" && (
+      {unsure && (
+        <>
+          <dd>Unknown</dd>
+          <dd>Nothing found, but some months didn't load.</dd>
+        </>
+      )}
+      {phase === "done" && !unsure && (
         <>
           <dd>{wallet ? `${formatPNKWhole(wallet.total)} PNK` : "Nothing"}</dd>
           <dd>

@@ -1,3 +1,5 @@
+import { STAKING_SNAPSHOTS_URL } from "consts/index";
+import { fetchJson } from "utils/fetchSnapshots";
 import { hexToWei } from "utils/format";
 
 // The very first distribution (snapshot-1.json) covered January and February 2021 combined.
@@ -24,6 +26,10 @@ export function extractClaims(data: MerkleSnapshot): Record<string, bigint> {
 
 // court.kleros.io/snapshots.json: snapshot paths by chain ID.
 export type SnapshotList = { [chainId: string]: string[] };
+
+// The list is small, so a server that takes this long isn't going to answer.
+export const fetchSnapshotList = async (): Promise<SnapshotList> =>
+  (await fetchJson(STAKING_SNAPSHOTS_URL, 2, 10_000)) as SnapshotList;
 
 export const snapshotPaths = (list: SnapshotList, chain: string): string[] =>
   Array.isArray(list?.[chain]) ? list[chain].filter((path): path is string => typeof path === "string") : [];

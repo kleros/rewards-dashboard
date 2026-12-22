@@ -21,6 +21,8 @@ export function useScrollPosition() {
       if (navigationType === "POP" && saved !== undefined) window.scrollTo(0, saved);
       else if (before.pathname !== pathname) window.scrollTo(0, 0);
     }
+    // A page left without scrolling has a position to come back to as well.
+    if (!positions.current.has(key)) positions.current.set(key, window.scrollY);
     const save = () => positions.current.set(key, window.scrollY);
     window.addEventListener("scroll", save, { passive: true });
     return () => window.removeEventListener("scroll", save);

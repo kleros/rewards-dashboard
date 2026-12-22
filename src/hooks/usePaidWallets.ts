@@ -2,14 +2,17 @@ import { useMemo } from "react";
 
 import curateIndex from "assets/curate-rewards-index.json";
 import digest from "assets/snapshot-digest.json";
-import { IPFS_GATEWAY, STAKING_SNAPSHOTS_URL } from "consts/index";
+import { IPFS_GATEWAY } from "consts/index";
 import { PAID_PROGRAMS, PaidProgramId } from "consts/programs";
 import { usePohRewards } from "hooks/usePohRewards";
-import { fetchAllWithProgress, fetchJson } from "utils/fetchSnapshots";
+import { fetchAllWithProgress } from "utils/fetchSnapshots";
 import { createResource, useResource } from "utils/resource";
 import { curateSnapshotWallets, ipfsPath, stakingSnapshotWallets } from "utils/snapshotDigest";
-import { SnapshotList, snapshotPaths } from "utils/stakingSnapshots";
+import { fetchSnapshotList, snapshotPaths } from "utils/stakingSnapshots";
 
+// A wallet page waits for this list, so nothing in it may take forever: without
+// a complete list the page reads the snapshots instead.
+//
 // The wallets Staking and Curate ever paid, without downloading every snapshot:
 // the list comes from src/assets/paid-wallets.json, plus the wallets of any
 // snapshot published since that file was built (see scripts/build-snapshot-digest.ts).
@@ -20,7 +23,7 @@ const snapshotWallets = createResource(async () => {
 
   let stakingUrls: string[] = [];
   try {
-    const list = (await fetchJson(STAKING_SNAPSHOTS_URL)) as SnapshotList;
+    const list = await fetchSnapshotList();
     stakingUrls = [...snapshotPaths(list, "1"), ...snapshotPaths(list, "100")].map((path) => IPFS_GATEWAY + path);
   } catch (error) {
     errors.push(`snapshot list: ${error instanceof Error ? error.message : "unknown error"}`);
@@ -31,7 +34,7 @@ const snapshotWallets = createResource(async () => {
   ]
     .filter(({ url }) => !(ipfsPath(url) in digest))
     .map((item) => ({ ...item, progressLabel: ipfsPath(item.url) }));
-  const fetched = await fetchAllWithProgress(missing, () => undefined);
+  const fetched = await fetchAllWithProgress(missing, () => undefined, { retries: 2, timeoutMs: 20_000 });
   for (const { item, data } of fetched.results) {
     for (const wallet of item.walletsOf(data)) wallets[item.program].add(wallet);
   }

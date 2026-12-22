@@ -51,3 +51,23 @@ test("a failed load reports every error, and is tried again on the next visit", 
     ["done", "ok", ["one part missing"]]
   );
 });
+
+test("a quiet refresh that loses a part keeps the complete data", async () => {
+  let clock = 0;
+  let errors: string[] = [];
+  let loads = 0;
+  const resource = createResource(async () => ({ data: ++loads, errors }), { maxAgeMs: 100, now: () => clock });
+  resource.ensure();
+  await tick();
+  clock = 101;
+  errors = ["one part missing"];
+  resource.ensure();
+  await tick();
+  assert.equal(loads, 2);
+  assert.deepEqual([resource.get().phase, resource.get().data, resource.get().errors], ["done", 1, []]);
+  // It is still old, so the next visit tries again.
+  errors = [];
+  resource.ensure();
+  await tick();
+  assert.deepEqual([resource.get().data, resource.get().errors], [3, []]);
+});

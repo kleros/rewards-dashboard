@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import styled, { useTheme } from "styled-components";
 
+import { webLink } from "utils/link";
+
 // Preview of an entry's public post. X posts are embedded with X's official
 // widget; any other link gets a plain card. The program keeps no copy of the
 // content, so when a post is deleted or made private the preview says so.
@@ -81,14 +83,11 @@ const Loading = styled.div`
 `;
 
 function LinkCard({ link }: { link: string }) {
-  let host = link;
-  try {
-    host = new URL(link).hostname.replace(/^www\./, "");
-  } catch {
-    // Not a URL: show it as it is.
-  }
+  const url = webLink(link);
+  if (url === null) return <Unavailable>This entry's link is not a web address: {link}</Unavailable>;
+  const host = new URL(url).hostname.replace(/^www\./, "");
   return (
-    <Card href={link} target="_blank" rel="noreferrer">
+    <Card href={url} target="_blank" rel="noreferrer">
       <Host>{host}</Host>
       <Url>{link}</Url>
     </Card>

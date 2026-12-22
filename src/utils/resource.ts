@@ -51,8 +51,9 @@ export function createResource<T>(
     listeners.forEach((listener) => listener());
   };
 
-  // A refresh of data that has only grown old happens out of sight, and if it
-  // fails the data already here stays, to be refreshed on the next visit.
+  // A refresh of data that has only grown old happens out of sight. If it fails,
+  // or loses a part the data already here has, that data stays, to be refreshed
+  // on the next visit.
   async function reload(quiet = false) {
     if (loading) return;
     loading = true;
@@ -60,6 +61,7 @@ export function createResource<T>(
     if (!quiet) set({ phase: "fetching", errors: [], progress: IDLE_PROGRESS });
     try {
       const { data, errors = [] } = await load((progress) => !quiet && set({ progress }));
+      if (quiet && errors.length > 0 && before.errors.length === 0) return;
       loadedAt = now();
       set({ phase: "done", data, errors });
     } catch (error) {

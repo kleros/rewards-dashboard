@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import styled from "styled-components";
 
 import briefsData from "assets/ambassador-briefs.json";
@@ -36,6 +36,7 @@ import {
 } from "hooks/useAmbassadorEntries";
 import { HEADER_HEIGHT } from "styles/global";
 import { downloadBlob, formatPNK, formatPNKWhole, shortAddress, toCsv } from "utils/format";
+import { webLink } from "utils/link";
 import { scrollToElement } from "utils/scroll";
 
 enum Tab {
@@ -365,14 +366,16 @@ const entryColumns: Column[] = [
   {
     key: "link",
     label: "Post",
-    render: (row) =>
-      row.link ? (
-        <a href={String(row.link)} target="_blank" rel="noreferrer">
+    render: (row) => {
+      const url = webLink(String(row.link));
+      return url ? (
+        <a href={url} target="_blank" rel="noreferrer">
           Open
         </a>
       ) : (
         "—"
-      ),
+      );
+    },
   },
   {
     key: "status",
@@ -452,6 +455,23 @@ export default function AgentAmbassadors() {
       else next.set(key, value);
     }
     return next;
+  };
+
+  // Closing an entry that was opened from the list goes back to the list, so the
+  // history doesn't fill with copies of it. One opened by its link has no list
+  // to go back to.
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const drawer = useRef({ entry: entryKey, fromList: false, closing: false });
+  useEffect(() => {
+    if (drawer.current.entry === entryKey) return;
+    drawer.current = { entry: entryKey, fromList: entryKey !== null && navigationType === "PUSH", closing: false };
+  }, [entryKey, navigationType]);
+  const closeEntry = () => {
+    if (entryKey === null || drawer.current.closing) return;
+    drawer.current.closing = true;
+    if (drawer.current.fromList) navigate(-1);
+    else setParams(withParams({ entry: null }), { replace: true });
   };
 
   const shownAgent = useRef(agent);
@@ -753,7 +773,7 @@ export default function AgentAmbassadors() {
 
       <EntryDrawer
         entry={data?.entries.find((entry) => entry.key === entryKey)}
-        onClose={() => entryKey !== null && setParams(withParams({ entry: null }), { replace: true })}
+        onClose={closeEntry}
       />
     </>
   );

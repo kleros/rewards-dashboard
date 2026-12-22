@@ -1,10 +1,10 @@
 import curateIndex from "assets/curate-rewards-index.json";
 import digestData from "assets/snapshot-digest.json";
-import { IPFS_GATEWAY, STAKING_SNAPSHOTS_URL } from "consts/index";
-import { fetchAllWithProgress, fetchJson } from "utils/fetchSnapshots";
+import { IPFS_GATEWAY } from "consts/index";
+import { fetchAllWithProgress } from "utils/fetchSnapshots";
 import { createResource, LoadError, useResource } from "utils/resource";
 import { curateSnapshotTotal, ipfsPath, stakingSnapshotTotal } from "utils/snapshotDigest";
-import { SnapshotList, snapshotPaths, stakingMonthLabel } from "utils/stakingSnapshots";
+import { fetchSnapshotList, snapshotPaths, stakingMonthLabel } from "utils/stakingSnapshots";
 import type { MonthlyAmounts } from "utils/timeline";
 
 // What Staking and Curate paid each month, for the home page. The totals come
@@ -25,14 +25,14 @@ async function monthlyTotals(
     if (known === undefined) missing.push({ ...snapshot, progressLabel: snapshot.label });
     else add(snapshot.label, BigInt(known));
   }
-  const { results, errors } = await fetchAllWithProgress(missing, () => undefined);
+  const { results, errors } = await fetchAllWithProgress(missing, () => undefined, { retries: 2, timeoutMs: 20_000 });
   for (const { item, data } of results) add(item.label, totalOf(data));
   if (Object.keys(months).length === 0) throw new LoadError(errors);
   return { data: months, errors };
 }
 
 const staking = createResource(async () => {
-  const list = (await fetchJson(STAKING_SNAPSHOTS_URL)) as SnapshotList;
+  const list = await fetchSnapshotList();
   const paths = [...snapshotPaths(list, "1"), ...snapshotPaths(list, "100")];
   return monthlyTotals(
     paths.map((path) => ({ url: IPFS_GATEWAY + path, label: stakingMonthLabel(path) })),

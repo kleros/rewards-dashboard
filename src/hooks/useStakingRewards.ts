@@ -1,7 +1,7 @@
-import { IPFS_GATEWAY, STAKING_SNAPSHOTS_URL } from "consts/index";
-import { fetchAllWithProgress, fetchJson } from "utils/fetchSnapshots";
+import { IPFS_GATEWAY } from "consts/index";
+import { fetchAllWithProgress } from "utils/fetchSnapshots";
 import { createResource, LoadError, useResource } from "utils/resource";
-import { COMBINED_LABEL, extractClaims, MerkleSnapshot, SnapshotList, snapshotPaths, snapshotWeeks, stakingMonthLabel } from "utils/stakingSnapshots";
+import { COMBINED_LABEL, extractClaims, MerkleSnapshot, fetchSnapshotList, snapshotPaths, snapshotWeeks, stakingMonthLabel } from "utils/stakingSnapshots";
 
 export type StakingChain = "mainnet" | "gnosis";
 
@@ -32,7 +32,7 @@ const resource = createResource<StakingData>(async (report) => {
   let gnosisPaths: string[];
   let weeks: StakingData["weeks"];
   try {
-    const list = (await fetchJson(STAKING_SNAPSHOTS_URL)) as SnapshotList;
+    const list = await fetchSnapshotList();
     mainnetPaths = snapshotPaths(list, "1");
     gnosisPaths = snapshotPaths(list, "100");
     weeks = { mainnet: snapshotWeeks(list, "1"), gnosis: snapshotWeeks(list, "100") };
