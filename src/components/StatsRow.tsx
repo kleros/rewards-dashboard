@@ -1,35 +1,32 @@
 import styled from "styled-components";
 
-const Row = styled.div`
+import { Panel } from "./Panel";
+
+const Grid = styled(Panel).attrs({ as: "dl" })`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-  margin-bottom: 22px;
-`;
+  grid-template-columns: repeat(auto-fit, minmax(186px, 1fr));
+  gap: 18px 24px;
+  padding: 20px 24px;
 
-const Card = styled.div`
-  display: flex;
-  flex-direction: column;
-  background: ${({ theme }) => theme.whiteBackground};
-  border: 1px solid ${({ theme }) => theme.stroke};
-  border-radius: 12px;
-  padding: 13px 16px;
-`;
+  dt {
+    font-size: 13px;
+    color: ${({ theme }) => theme.textFaint};
+  }
 
-const K = styled.div`
-  color: ${({ theme }) => theme.secondaryText};
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-`;
+  dd {
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
 
-const V = styled.div`
-  font-size: 19px;
-  font-weight: 700;
-  /* Pin values to the card bottom so a two-line label doesn't break the
-     baseline shared with sibling cards. */
-  margin-top: auto;
-  padding-top: 4px;
+  @media (max-width: 480px) {
+    grid-template-columns: 1fr 1fr;
+    padding: 16px;
+
+    dd {
+      font-size: 16px;
+    }
+  }
 `;
 
 export interface Stat {
@@ -39,13 +36,13 @@ export interface Stat {
 
 export default function StatsRow({ stats }: { stats: Stat[] }) {
   return (
-    <Row>
+    <Grid>
       {stats.map(({ label, value }) => (
-        <Card key={label}>
-          <K>{label}</K>
-          <V>{value}</V>
-        </Card>
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
       ))}
-    </Row>
+    </Grid>
   );
 }

@@ -1,7 +1,6 @@
-import { useState } from "react";
 import styled from "styled-components";
 
-import { Mono } from "components/RewardsTable";
+import { CopyButton, Mono } from "components/Address";
 import { shortAddress } from "utils/format";
 
 // A curate reward line's tagged address: linked to the block explorer of the
@@ -66,54 +65,23 @@ export function explorerUrl(chainName: string | undefined, address: string): str
 const Wrap = styled.span`
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-`;
-
-const CopyButton = styled.button`
-  border: none;
-  background: none;
-  padding: 0 2px;
-  cursor: pointer;
-  font-size: 12px;
-  line-height: 1;
-  color: ${({ theme }) => theme.secondaryText};
-  transition: color 0.15s ease;
-
-  &:hover {
-    color: ${({ theme }) => theme.primaryText};
-  }
+  gap: 4px;
 `;
 
 export default function TagAddress({ address, chainName }: { address?: string; chainName?: string }) {
-  const [copied, setCopied] = useState(false);
-  if (!address) return <Mono>—</Mono>;
-
+  if (!address) return null;
   const url = explorerUrl(chainName, address);
   const short = <Mono title={address}>{shortAddress(address)}</Mono>;
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address ?? "");
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    } catch {
-      // Clipboard unavailable (permissions/insecure context) — leave silently;
-      // the full value is still reachable via the title tooltip.
-    }
-  }
-
   return (
     <Wrap>
       {url ? (
-        <a href={url} target="_blank" rel="noreferrer" title={`${address} — view on explorer`}>
+        <a href={url} target="_blank" rel="noreferrer" title={`${address}, view on explorer`}>
           {short}
         </a>
       ) : (
         short
       )}
-      <CopyButton onClick={copy} title="Copy full address" aria-label="Copy full address">
-        {copied ? "✓" : "⧉"}
-      </CopyButton>
+      <CopyButton value={address} />
     </Wrap>
   );
 }

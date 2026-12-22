@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import styled, { useTheme } from "styled-components";
 
+import { webLink } from "utils/link";
+
 // Preview of an entry's public post. X posts are embedded with X's official
 // widget; any other link gets a plain card. The program keeps no copy of the
 // content, so when a post is deleted or made private the preview says so.
@@ -44,58 +46,48 @@ function loadXWidgets(): Promise<void> {
 
 const Card = styled.a`
   display: block;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid ${({ theme }) => theme.stroke};
-  background: ${({ theme }) => theme.lightGrey};
-  color: ${({ theme }) => theme.primaryText};
-  text-decoration: none;
   max-width: 550px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid ${({ theme }) => theme.lineStrong};
+  overflow-wrap: anywhere;
 
   &:hover {
-    border-color: ${({ theme }) => theme.strokeHover};
+    text-decoration: none;
+    background: ${({ theme }) => theme.hover};
   }
 `;
 
 const Host = styled.div`
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: ${({ theme }) => theme.secondaryText};
-  margin-bottom: 4px;
+  font-weight: 600;
+  color: ${({ theme }) => theme.text};
 `;
 
 const Url = styled.div`
-  font-size: 13px;
-  color: ${({ theme }) => theme.primaryBlue};
-  word-break: break-all;
+  font-size: 14px;
 `;
 
 const Unavailable = styled.div`
-  padding: 12px 16px;
-  border-radius: 12px;
-  font-size: 13px;
-  color: ${({ theme }) => theme.error};
-  background: ${({ theme }) => theme.errorLight};
-  border: 1px solid ${({ theme }) => theme.stroke};
   max-width: 550px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  font-size: 14px;
+  color: ${({ theme }) => theme.textSoft};
+  background: ${({ theme }) => theme.sunken};
 `;
 
 const Loading = styled.div`
-  font-size: 13px;
-  color: ${({ theme }) => theme.secondaryText};
   padding: 12px 0;
+  font-size: 14px;
+  color: ${({ theme }) => theme.textFaint};
 `;
 
 function LinkCard({ link }: { link: string }) {
-  let host = link;
-  try {
-    host = new URL(link).hostname.replace(/^www\./, "");
-  } catch {
-    // Not a URL: show it as it is.
-  }
+  const url = webLink(link);
+  if (url === null) return <Unavailable>This entry's link is not a web address: {link}</Unavailable>;
+  const host = new URL(url).hostname.replace(/^www\./, "");
   return (
-    <Card href={link} target="_blank" rel="noreferrer">
+    <Card href={url} target="_blank" rel="noreferrer">
       <Host>{host}</Host>
       <Url>{link}</Url>
     </Card>

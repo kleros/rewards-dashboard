@@ -11,9 +11,9 @@ snapshot JSONs on IPFS  ←  one file per period (month), immutable
         ▲
    src/hooks/usePohRewards.ts  ←  fetches + aggregates client-side (bigint wei)
         ▲
-   src/pages/PohRewards.tsx    ←  tabs + tables built from shared components
+   src/pages/PohRewards.tsx    ←  overview + tables built from shared components
         ▲
-   route in App.tsx + card on Home.tsx + link in Layout.tsx
+   consts/programs.ts + color in themes.ts + route in App.tsx + Home.tsx and Wallet.tsx
 ```
 
 Existing sections to crib from: **Curate** (bundled index → per-recipient snapshots; the closest template for most programs) and **Staking** (live index endpoint → merkle-drop snapshots).
@@ -68,7 +68,7 @@ Produce **one JSON file per reward period** (usually a calendar month). Unless y
 2. **`totals.<category>` must equal the sum of every recipient's lines in that category, to the wei.** The historical Curate files violated this for ATQ (totals said 66,660 PNK, no recipient had a single ATQ line) and it took a forensic on-chain reconstruction to repair. If a category can't be itemized per recipient yet, *don't publish the period* until it can — a total with no attribution is a debt someone else pays later.
 3. **`recipients` keys are lowercase `0x…` addresses.** The frontend lowercases on click-through lookup.
 4. **`recipient.total` = sum of that recipient's lines**, and `totals.recipientCount` = number of keys in `recipients`.
-5. **`period.label` matches the filename** (`poh-rewards-2026-07.json` → `"2026-07"`). The frontend derives tab names from labels.
+5. **`period.label` matches the filename** (`poh-rewards-2026-07.json` → `"2026-07"`). The frontend derives month names from labels.
 6. Snapshots are **immutable once published** — to correct one, upload a fixed file (new CID) and swap the URL in the index. Never assume you can edit in place.
 
 Validate before uploading. A 20-line script that re-sums every array and compares against `totals` is the single highest-value check — run it on every file, every time:
@@ -159,7 +159,7 @@ Start bundled; move to a live endpoint once your publishing cadence is establish
 
 ## Step 4 — Write the data hook
 
-Create `src/hooks/usePohRewards.ts`. Copy `useCurateRewards.ts` — it is the intended template — and adapt the types and aggregation. The contract every hook returns:
+Create `src/hooks/usePohRewards.ts`. Copy `useCurateRewards.ts` — it is the intended template — and adapt the types and aggregation. The loader goes in `createResource` (`utils/resource`), which loads it once and shares it between pages; the hook is `useResource` on it. For live data, set `maxAgeMs` so a later visit loads it again. The contract every hook returns:
 
 ```ts
 { phase: "fetching" | "done" | "error", progress: ProgressState, errors: string[], data: PohData | null, retry: () => void }
@@ -167,11 +167,11 @@ Create `src/hooks/usePohRewards.ts`. Copy `useCurateRewards.ts` — it is the in
 
 Rules that matter (each one is a past bug):
 
-- Fetch all snapshots with `fetchAllWithProgress` from `utils/fetchSnapshots` — it handles concurrency (5 at a time), per-file retries with backoff, and progress reporting. Failed files land in `errors` without aborting the run.
+- Fetch all snapshots with `fetchAllWithProgress` from `utils/fetchSnapshots` — it handles concurrency (10 at a time), per-file retries with backoff, and progress reporting. Failed files land in `errors` without aborting the run.
 - Parse amounts with `toWei()` from `utils/format` (guarded), **never raw `BigInt(str)`** — a single malformed amount in a fetched file must degrade to `0n`, not white-screen the page.
 - Aggregate in `bigint` wei end to end; only convert at the display/export edge (`formatPNK`, `toPnkNumber`).
 - Lowercase recipient addresses when building your maps, so click-through lookups can't miss on a checksummed key.
-- Treat remote input as untrusted: validate the index/snapshot shape inside a `try/catch` that ends in `setPhase("error")` — never let `run()` reject unhandled (that strands the page on the spinner with no Retry).
+- Treat remote input as untrusted: validate the index/snapshot shape in the loader and throw (`LoadError` when there are several things to say) if nothing can be shown. The resource turns that into the error state with Retry. Return `errors` beside the data when only a part is missing, and say so on the page with `Notice`.
 
 ---
 
@@ -181,27 +181,30 @@ Create `src/pages/PohRewards.tsx`. Copy `CurateRewards.tsx` and adapt. The share
 
 | Component | What it gives you |
 |---|---|
-| `RewardsTable` | search, sort, pagination (100/page). Rows are `Record<string, string \| bigint>`; bigints render as PNK, column 0 is the search key. Pass `defaultSortKey` for date-ordered tabs. |
-| `Tabs` | the `Monthly Totals / Summary / <period>` bar. Keep **Monthly Totals first** — both existing sections default to it. |
-| `StatsRow` | the stat cards above the tabs (per-category totals for the current scope). |
-| `FetchProgress`, `ErrorState`, `PageHeader`, `AddressCell`, buttons | loading bar with ETA, error + Retry, title/actions row, ellipsized mono addresses. |
+| `RewardsTable` | search, sort, pagination (50/page), a sticky header, and on phones the total beside a fixed first column. Rows are `Record<string, string \| bigint>`; bigints render as PNK, column 0 is the search key (or pass `searchText`). `caption` names it for screen readers, `rowHref` makes rows links, `defaultSortKey` sets the first sort. |
+| `ScopeBar` + `useScope` | the Months / Recipients switch and the month picker, with the view kept in the URL. **Months comes first** on every section. |
+| `TimelineChart` | the monthly chart, as columns or a line: tooltip, arrow keys, and a click or Enter opens the month. |
+| `overview/*` | the panel above the table; `OverviewSections` holds the shared parts. |
+| `StatsRow` | the figures above the table (per-category totals for the current scope). |
+| `FetchProgress`, `ErrorState`, `Notice`, `PageHeader`, `AddressLabel`, buttons | loading view with ETA, error + Retry, partial-data notice, title row, shortened addresses with their mark. |
 
 Conventions to keep for consistency:
 
-- Tab order: `Monthly Totals`, `Summary`, then periods newest-first; Monthly Totals sorts by date (pass `defaultSortKey`), the others by total descending.
-- Clicking a month row jumps to that month's tab; clicking a recipient opens a per-line drill-down (see `WalletDetail` in CurateRewards).
+- Months sort by date (pass `defaultSortKey`), recipients by total descending.
+- A month row leads to that month's recipients (`?month=`); a recipient leads to `/wallet/<address>`. Add your program there with a function in `utils/wallet` that returns the wallet's lines.
 - Offer an export (CSV like Curate or XLSX like Staking) via the helpers in `utils/format` / the `xlsx` package.
 - styled-components v6 gotcha: pseudo-selectors in templates must be written `&:hover`, `&:active`, etc. A bare `:hover` compiles to a *descendant* selector and silently does the wrong thing.
-- Use theme tokens (`theme.accent`, `theme.hoverBackground`, …) — never hardcode colors or re-derive light/dark ternaries.
+- Use theme tokens (`theme.accent`, `theme.hover`, …) — never hardcode colors or re-derive light/dark ternaries.
 
 ---
 
 ## Step 6 — Register the section
 
-1. **Route** — `src/App.tsx`: `<Route path="poh" element={<PohRewards />} />`. Name the path after the program alone (`/poh`, not `/poh-rewards`): the domain already says rewards.
-2. **Home card** — `src/pages/Home.tsx`: add an entry to `SECTIONS` (eyebrow, title, description with the program's start date, route). The "More reward programs — coming soon" card stays last.
-3. **Header link** — `src/components/Layout.tsx`: add a `StyledNavLink` next to Staking/Curate.
-4. **README** — add the section to the "Live sections" list and the data-source bullet under "How the data works".
+1. **Program** — `src/consts/programs.ts`: name, path, audience and one-line summary. Add its logo, in one color, to `src/components/ProgramLogo.tsx`. The header, the phone tab bar and the ⌘K menu are built from this list. Name the path after the program alone (`/poh`, not `/poh-rewards`): the domain already says rewards. The phone tab bar has a column per program (`TabBar` in `Layout.tsx`): add one.
+2. **Color** — `src/styles/themes.ts`: a color for the program in both themes, distinct from the others for color-blind readers and at 3:1 or more on the surface.
+3. **Route** — `src/App.tsx`: a lazy import and `<Route path="poh" element={<PohRewards />} />`.
+4. **Home and wallet pages** — add the program's monthly totals to `src/pages/Home.tsx` and its lines to `src/pages/Wallet.tsx`. If its snapshots are large, add them to `scripts/build-snapshot-digest.ts` too.
+5. **README** — add the section to the "Live sections" list and the data-source bullet under "How the data works".
 
 ---
 
@@ -209,10 +212,10 @@ Conventions to keep for consistency:
 
 - [ ] `yarn check-types` and `yarn build` pass.
 - [ ] Independently re-verify the *data*: re-download every published snapshot through the index and re-run the Step 1 validation against your program's source-of-truth records (payment spreadsheet or on-chain transfers). The dashboard displays whatever IPFS says — correctness has to be proven at the data layer.
-- [ ] Every tab renders; stat cards match the table beneath them (if they don't, your totals/lines disagree — fix the data, not the UI).
-- [ ] Search by full address works; clicking a recipient opens the right drill-down; Back returns.
+- [ ] Every view renders; the figures match the table beneath them (if they don't, your totals/lines disagree — fix the data, not the UI).
+- [ ] Search by full address works; clicking a recipient opens the right wallet; Back returns.
 - [ ] Export opens in a spreadsheet with numeric columns.
 - [ ] Both themes look right; hover/focus states work.
 - [ ] Kill your network (devtools offline) → the section shows the error state with a working Retry, not a dead spinner.
 
-That's it. The whole point of the architecture is that a new program touches 5 code files (`hook`, `page`, `App.tsx`, `Home.tsx`, `Layout.tsx`) plus its data (snapshots + index) — everything else is shared.
+That's it. The whole point of the architecture is that a new program adds a hook, a page and a few registrations (step 6) plus its data (snapshots + index) — everything else is shared.

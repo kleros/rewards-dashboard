@@ -1,44 +1,76 @@
+import { KeyboardEvent, useRef } from "react";
 import styled from "styled-components";
 
-const Bar = styled.div`
-  display: flex;
+const List = styled.div`
+  display: inline-flex;
   gap: 2px;
+  padding: 3px;
+  max-width: 100%;
   overflow-x: auto;
-  border-bottom: 1px solid ${({ theme }) => theme.stroke};
-  margin-bottom: 16px;
+  border-radius: 12px;
+  background: ${({ theme }) => theme.sunken};
 `;
 
-const Tab = styled.button<{ $active: boolean }>`
-  padding: 9px 14px;
-  font-size: 13px;
-  white-space: nowrap;
+const Tab = styled.button`
+  min-height: 34px;
+  padding: 0 14px;
   border: none;
-  background: none;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-  border-bottom: 2px solid ${({ theme, $active }) => ($active ? theme.accent : "transparent")};
-  color: ${({ theme, $active }) => ($active ? theme.accent : theme.secondaryText)};
-  font-weight: ${({ $active }) => ($active ? 600 : 400)};
-  transition: color 0.15s ease, border-color 0.15s ease;
+  color: ${({ theme }) => theme.textSoft};
+  background: transparent;
+  transition: color 0.15s ease;
 
   &:hover {
-    color: ${({ theme, $active }) => ($active ? theme.accent : theme.primaryText)};
+    color: ${({ theme }) => theme.text};
+  }
+
+  &[aria-selected="true"] {
+    color: ${({ theme }) => theme.text};
+    background: ${({ theme }) => (theme.name === "dark" ? theme.active : theme.surface)};
+    box-shadow: 0 1px 3px rgba(28, 10, 62, 0.14);
   }
 `;
 
 interface TabsProps {
-  tabs: string[];
+  label: string;
+  tabs: { id: string; label: string }[];
   active: string;
-  onSelect: (tab: string) => void;
+  onSelect: (id: string) => void;
 }
 
-export default function Tabs({ tabs, active, onSelect }: TabsProps) {
+export default function Tabs({ label, tabs, active, onSelect }: TabsProps) {
+  const list = useRef<HTMLDivElement>(null);
+  const activeIndex = tabs.findIndex((tab) => tab.id === active);
+
+  function onKeyDown(event: KeyboardEvent) {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const buttons = [...(list.current?.querySelectorAll("button") ?? [])];
+    const from = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const to = (from + step + tabs.length) % tabs.length;
+    buttons[to]?.focus();
+    onSelect(tabs[to].id);
+  }
+
   return (
-    <Bar>
-      {tabs.map((tab) => (
-        <Tab key={tab} $active={tab === active} onClick={() => onSelect(tab)}>
-          {tab}
+    <List ref={list} role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+      {tabs.map((tab, i) => (
+        <Tab
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={tab.id === active}
+          tabIndex={i === Math.max(0, activeIndex) ? 0 : -1}
+          onClick={() => onSelect(tab.id)}
+        >
+          {tab.label}
         </Tab>
       ))}
-    </Bar>
+    </List>
   );
 }

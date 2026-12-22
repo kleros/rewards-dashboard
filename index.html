@@ -2,19 +2,38 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Kleros Rewards</title>
+    <meta
+      name="description"
+      content="Every PNK reward Kleros has paid to jurors, curators and verified humans, by month and by wallet."
+    />
+    <meta name="theme-color" content="#F8F7FA" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0F0B16" media="(prefers-color-scheme: dark)" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="Guide for AI agents" />
     <link rel="icon" type="image/png" href="/src/assets/favicon.png" />
     <link rel="icon" type="image/svg+xml" href="/src/assets/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400..600&family=Hanken+Grotesk:wght@400..800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      // Paint the chosen theme's background before the app loads, so a dark page never flashes white.
+      try {
+        var theme = localStorage.getItem("theme");
+        var dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.style.background = dark ? "#0F0B16" : "#F8F7FA";
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      Kleros Rewards draws its pages with JavaScript. The same data can be read without it:
+      <a href="/llms.txt">rewards.kleros.io/llms.txt</a> says where and how.
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

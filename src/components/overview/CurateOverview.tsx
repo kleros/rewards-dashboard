@@ -1,46 +1,15 @@
-import { useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import { useTheme } from "styled-components";
 
-import MiniChart from "components/charts/MiniChart";
-import StackedColumnChart, { StackPoint } from "components/charts/StackedColumnChart";
+import TimelineChart, { TimelinePoint } from "components/charts/TimelineChart";
 import { fmtWhole } from "components/charts/utils";
+import { Facts, Pair, Panel, PanelBody, Prose } from "components/Panel";
 import { CurateData, countEntries, countTotalEntries } from "hooks/useCurateRewards";
 import { usePnkTotalSupply } from "hooks/usePnkTotalSupply";
 import { formatDuration, formatMonthLabel, formatPNKWhole, monthSpan, toPnkNumber, toWei } from "utils/format";
+import { fillMonths } from "utils/timeline";
 
-import {
-  ChartHead,
-  ChartTitle,
-  Chip,
-  Eyebrow,
-  FigSub,
-  Hero,
-  HeroChart,
-  HeroFig,
-  HeroLatest,
-  HeroNote,
-  HeroNum,
-  Legend,
-  LegendKey,
-  SmallMultiples,
-  SmallMultiplesGrid,
-  Supply,
-  SupplyCaption,
-  SupplyContext,
-  SupplyFill,
-  SupplyTrack,
-  Swatch,
-  Tile,
-  TileDesc,
-  TileGrid,
-  TileUnit,
-  TileValue,
-  ToDate,
-  ToDateGrid,
-  ToDateItem,
-  ToDateLabel,
-  Unit,
-} from "./OverviewSections";
+import { change, MonthStrip, NOT_LOADED, Overview, SupplyFact } from "./OverviewSections";
 
 interface MonthRow {
   label: string;
@@ -59,7 +28,6 @@ export interface CurateOverviewModel {
   months: number;
   contributors: number;
   totalWei: bigint;
-  subWei: bigint;
   entriesTotal: number;
   entriesTotalIsFloor: boolean; // true when some months have no recoverable count
   typicalEntries: number | null; // all-time avg entries per month (known months)
@@ -67,7 +35,6 @@ export interface CurateOverviewModel {
   volumeMultiple: number | null; // entries last 12 vs first 12
   priceDivision: number | null; // per-submission price first 12 vs last 12
   maxMonthlySub: number; // highest monthly submission spend ever
-  recentSubAvg: number | null; // avg monthly submission spend, last 12 months
   spendMultiple: number | null; // total monthly spend, last 12 vs first 12
   registryCount: number; // distinct registries seen in itemized reward lines
   duration: string | null;
@@ -106,11 +73,9 @@ export function useCurateOverview(data: CurateData): CurateOverviewModel {
     });
 
     let totalWei = 0n;
-    let subWei = 0n;
     const registries = new Set<string>();
     for (const { snapshot } of data.periods) {
       totalWei += toWei(snapshot.totals?.total);
-      subWei += toWei(snapshot.totals?.submissions);
       for (const recipient of Object.values(snapshot.recipients ?? {})) {
         for (const line of [...(recipient.submissions ?? []), ...(recipient.removals ?? [])]) {
           if (line.registry) registries.add(line.registry);
@@ -137,7 +102,6 @@ export function useCurateOverview(data: CurateData): CurateOverviewModel {
       ascending.length >= 24 && perFirst && avgSubLast12 ? perFirst / avgSubLast12 : null;
 
     const maxMonthlySub = Math.max(...ascending.map((r) => r.sub), 0);
-    const recentSubAvg = avg(last12.map((r) => r.sub));
     const spendFirst = avg(first12.map((r) => r.total));
     const spendLast = avg(last12.map((r) => r.total));
     const spendMultiple = ascending.length >= 24 && spendFirst && spendLast ? spendLast / spendFirst : null;
@@ -150,7 +114,6 @@ export function useCurateOverview(data: CurateData): CurateOverviewModel {
       months: data.periods.length,
       contributors: Object.keys(data.grandTotals).length,
       totalWei,
-      subWei,
       entriesTotal: known(ascending).reduce((a, b) => a + b, 0),
       // A month with an unknown or floor count makes the total a floor too,
       // and the UI marks it with a trailing "+".
@@ -160,7 +123,6 @@ export function useCurateOverview(data: CurateData): CurateOverviewModel {
       volumeMultiple,
       priceDivision,
       maxMonthlySub,
-      recentSubAvg,
       spendMultiple,
       registryCount: registries.size,
       duration: span === null ? null : formatDuration(span),
@@ -173,237 +135,193 @@ export function useCurateOverview(data: CurateData): CurateOverviewModel {
 const entriesLabel = (row: { entries: number | null; entriesExact: boolean }): string =>
   row.entries === null ? "—" : `${row.entries.toLocaleString()}${row.entriesExact ? "" : "+"}`;
 
-export function CurateOverview({ data }: { data: CurateData }) {
+const up = (ratio: number) => (ratio >= 1 ? ratio : 1 / ratio);
+
+interface CurateOverviewProps {
+  data: CurateData;
+  month?: string; // the open month, if one is
+  onSelect: (month: string) => void;
+  children: ReactNode; // the table, right under the overview
+}
+
+export function CurateOverview({ data, month, onSelect, children }: CurateOverviewProps) {
   const theme = useTheme();
   const m = useCurateOverview(data);
-  if (m.ascending.length === 0) return null;
+  if (m.ascending.length === 0) return <>{children}</>;
 
   const first = m.ascending[0];
   const latest = m.ascending[m.ascending.length - 1];
-  const firstYear = first.label.slice(0, 4);
 
-  const series = [
-    { name: "Submissions", color: theme.seriesA },
-    { name: "ATQ", color: theme.seriesB },
-    { name: "Removals", color: theme.seriesC },
-  ];
-  const points: StackPoint[] = m.ascending.map((row) => ({
-    label: row.label,
-    values: [row.sub, row.atq, row.rem],
-    tipNote:
-      row.entries === null ? undefined : `${row.entries.toLocaleString()}${row.entriesExact ? "" : "+"} entries`,
-  }));
+  // Months without a row keep their place on the axis.
+  const rows = new Map(m.ascending.map((row) => [row.label, row]));
+  const axis = fillMonths([...rows.keys(), ...data.missing]).map((label) => ({ label, row: rows.get(label) }));
+  const previous = m.ascending[m.ascending.length - 2];
+  // Nothing was paid for a month the index doesn't list. One it does list but
+  // that failed to load is unknown, which is not the same.
+  const gap = (label: string) => (data.missing.includes(label) ? NOT_LOADED : "no distribution");
+  const nothing = (label: string) => (data.missing.includes(label) ? null : 0);
+
+  const timeline = {
+    title: "PNK paid per month",
+    series: [
+      { name: "Submissions", color: theme.curate },
+      { name: "ATQ", color: theme.seriesB },
+      { name: "Removals", color: theme.seriesC },
+    ],
+    points: axis.map(
+      ({ label, row }): TimelinePoint => ({
+        label,
+        values: row ? [row.sub, row.atq, row.rem] : [nothing(label), nothing(label), nothing(label)],
+        note: !row ? gap(label) : row.entries === null ? undefined : `${entriesLabel(row)} entries`,
+      })
+    ),
+    onSelect,
+  };
+  if (month !== undefined) {
+    return (
+      <>
+        <MonthStrip {...timeline} selected={month} />
+        {children}
+      </>
+    );
+  }
 
   return (
     <>
-      <Hero>
-        <HeroFig>
-          <Eyebrow>Average paid per month</Eyebrow>
-          <HeroNum>
-            {formatPNKWhole(m.totalWei / BigInt(m.months))}
-            <Unit>PNK</Unit>
-          </HeroNum>
-          <HeroNote>
-            That buys about <b>{m.typicalEntries === null ? "—" : fmtWhole(m.typicalEntries)} accepted entries</b> in a
-            typical month, shared between the contributors who produced them. Submission rewards have never exceeded{" "}
-            <b>{fmtWhole(m.maxMonthlySub)} PNK a month</b>
-            {m.recentSubAvg !== null && <> — lately about {fmtWhole(m.recentSubAvg)}</>}
-            {m.volumeMultiple !== null ? (
-              <>
-                , while monthly volume {m.volumeMultiple >= 1 ? "grew" : "shrank"}{" "}
-                {mult(m.volumeMultiple >= 1 ? m.volumeMultiple : 1 / m.volumeMultiple)}× since {firstYear}
-              </>
-            ) : null}
-            .
-          </HeroNote>
-          <HeroLatest>
-            Latest month · {formatMonthLabel(latest.label)}
-            <br />
-            <b>{fmtWhole(latest.total)}</b> PNK
+      <Overview
+        {...timeline}
+        label={`Paid for ${formatMonthLabel(latest.label)}`}
+        value={fmtWhole(latest.total)}
+        latest={
+          <>
             {latest.entries !== null && (
               <>
-                {" "}
-                to <b>{entriesLabel(latest)}</b> entries
+                For <b>{entriesLabel(latest)} accepted entries</b>
               </>
             )}
-          </HeroLatest>
-        </HeroFig>
-        <HeroChart>
-          <ChartHead>
-            <ChartTitle>
-              Monthly payout, {formatMonthLabel(first.label)} – {formatMonthLabel(latest.label)}
-            </ChartTitle>
-            <Legend>
-              {series.map((s) => (
-                <LegendKey key={s.name}>
-                  <Swatch $color={s.color} />
-                  {s.name}
-                </LegendKey>
-              ))}
-            </Legend>
-          </ChartHead>
-          <StackedColumnChart points={points} series={series} />
-        </HeroChart>
-      </Hero>
+            {previous && change(latest.total, previous.total, previous.label).replace(/^, /, latest.entries !== null ? ", " : "")}.
+          </>
+        }
+        note={
+          <>
+            The average month paid <b>{formatPNKWhole(m.totalWei / BigInt(m.months))} PNK</b> for about{" "}
+            <b>{m.typicalEntries === null ? "—" : fmtWhole(m.typicalEntries)} entries</b>. Submission rewards have never exceeded{" "}
+            <b>{fmtWhole(m.maxMonthlySub)} PNK a month</b>.
+          </>
+        }
+      />
 
-      <TileGrid>
-        <Tile>
-          <TileValue>
-            {m.entriesTotal.toLocaleString()}
-            {m.entriesTotalIsFloor ? "+" : ""}
-            <TileUnit>entries</TileUnit>
-          </TileValue>
-          <TileDesc>
-            Registry entries curated since {formatMonthLabel(first.label)}. Every one is publicly listed, challengeable,
-            and on-chain.
-          </TileDesc>
-        </Tile>
-        <Tile>
-          <TileValue>
-            {m.avgSubLast12 === null ? "—" : fmtWhole(m.avgSubLast12)}
-            <TileUnit>PNK / submission</TileUnit>
-          </TileValue>
-          <TileDesc>
-            Average paid per accepted submission over the last 12 months{" "}
-            {m.priceDivision !== null && (
-              <Chip>
-                {m.priceDivision >= 1 ? "↓" : "↑"} {mult(m.priceDivision >= 1 ? m.priceDivision : 1 / m.priceDivision)}×
-                vs {firstYear}
-              </Chip>
+      {children}
+
+      <Panel style={{ marginTop: 44 }}>
+        <PanelBody>
+          <h2 style={{ fontSize: 19, marginBottom: 8 }}>
+            {m.volumeMultiple !== null && m.volumeMultiple > 1 && m.priceDivision !== null && m.priceDivision > 1
+              ? "More entries each month, at a lower price each"
+              : "Entries each month, and what each one cost"}
+          </h2>
+          <Prose>
+            {m.spendMultiple !== null && m.volumeMultiple !== null ? (
+              <>
+                From the first 12 rewarded months to the last 12, accepted entries{" "}
+                <b>
+                  {m.volumeMultiple >= 1 ? "grew" : "shrank"} {mult(up(m.volumeMultiple))}×
+                </b>{" "}
+                and the PNK paid for them{" "}
+                <b>
+                  {m.spendMultiple >= 1 ? "grew" : "shrank"} {mult(up(m.spendMultiple))}×
+                </b>
+                .
+              </>
+            ) : (
+              <>How many entries were accepted, and what each accepted submission was paid.</>
             )}
-          </TileDesc>
-        </Tile>
-        <Tile>
-          <TileValue>
-            {m.contributors.toLocaleString()}
-            <TileUnit>contributors</TileUnit>
-          </TileValue>
-          <TileDesc>Independent curators paid to date. No single recipient is guaranteed a monthly allocation.</TileDesc>
-        </Tile>
-      </TileGrid>
-
-      <SmallMultiples>
-        <h3>
-          {m.volumeMultiple !== null && m.priceDivision !== null
-            ? `Volume ${m.volumeMultiple >= 1 ? "up" : "down"} ${mult(m.volumeMultiple >= 1 ? m.volumeMultiple : 1 / m.volumeMultiple)}×. ` +
-              `Price per submission ${m.priceDivision >= 1 ? "down" : "up"} ${mult(m.priceDivision >= 1 ? m.priceDivision : 1 / m.priceDivision)}×.`
-            : "What the registries absorbed, month by month."}
-        </h3>
-        <p>
-          The two charts share the same timeline.
-          {m.volumeMultiple !== null && m.volumeMultiple > 1 && m.priceDivision !== null && m.priceDivision > 1 ? (
-            <>
-              {" "}
-              The registries are absorbing far more work than they did in {firstYear}, and each accepted submission
-              costs a fraction of what it used to.
-            </>
-          ) : (
-            <> They track how much work the registries absorbed and what each accepted submission cost.</>
-          )}
-          {m.spendMultiple !== null && m.volumeMultiple !== null && (
-            <>
-              {" "}
-              <b>
-                The monthly spend {m.spendMultiple >= 1 ? "grew" : "shrank"}{" "}
-                {mult(m.spendMultiple >= 1 ? m.spendMultiple : 1 / m.spendMultiple)}× while the work{" "}
-                {m.volumeMultiple >= 1 ? "grew" : "shrank"}{" "}
-                {mult(m.volumeMultiple >= 1 ? m.volumeMultiple : 1 / m.volumeMultiple)}×.
-              </b>
-            </>
-          )}
-        </p>
-        <SmallMultiplesGrid>
-          <figure>
-            <figcaption>Entries accepted each month</figcaption>
-            <FigSub>
-              {entriesLabel(first)} in {formatMonthLabel(first.label)} · {entriesLabel(latest)} in{" "}
-              {formatMonthLabel(latest.label)}
-            </FigSub>
-            <MiniChart
-              points={m.ascending.map((row) => ({
-                label: row.label,
-                value: row.entries,
-                display: row.entries === null ? undefined : entriesLabel(row),
-              }))}
-              kind="column"
-              color={theme.seriesA}
-              name="Entries"
-            />
-          </figure>
-          <figure>
-            <figcaption>PNK paid per accepted submission</figcaption>
-            <FigSub>
-              {first.perSub === null ? "—" : fmtWhole(first.perSub)} in {formatMonthLabel(first.label)} ·{" "}
-              {latest.perSub === null ? "—" : fmtWhole(latest.perSub)} in {formatMonthLabel(latest.label)}
-            </FigSub>
-            <MiniChart
-              points={m.ascending.map((row) => ({ label: row.label, value: row.perSub }))}
-              kind="line"
-              color={theme.seriesA}
-              name="PNK / submission"
-            />
-          </figure>
-        </SmallMultiplesGrid>
-      </SmallMultiples>
+          </Prose>
+          <Pair>
+            <figure>
+              <figcaption>
+                Entries accepted each month
+                <span>
+                  {entriesLabel(first)} in {formatMonthLabel(first.label)}, {entriesLabel(latest)} in{" "}
+                  {formatMonthLabel(latest.label)}
+                </span>
+              </figcaption>
+              <TimelineChart
+                name="Entries accepted"
+                points={axis.map(({ label, row }) => ({
+                  label,
+                  values: [row ? row.entries : nothing(label)],
+                  display: row && row.entries !== null ? entriesLabel(row) : undefined,
+                  note: row ? undefined : gap(label),
+                }))}
+                series={[{ name: "Entries", color: theme.curate }]}
+                height={170}
+                onSelect={onSelect}
+                labelLast
+              />
+            </figure>
+            <figure>
+              <figcaption>
+                PNK paid per accepted submission
+                <span>
+                  {first.perSub === null ? "—" : fmtWhole(first.perSub)} in {formatMonthLabel(first.label)},{" "}
+                  {latest.perSub === null ? "—" : fmtWhole(latest.perSub)} in {formatMonthLabel(latest.label)}
+                </span>
+              </figcaption>
+              <TimelineChart
+                name="PNK per accepted submission"
+                kind="line"
+                points={axis.map(({ label, row }) => ({
+                  label,
+                  values: [row?.perSub ?? null],
+                  display: row ? undefined : "—",
+                  note: row ? undefined : gap(label),
+                }))}
+                series={[{ name: "PNK per submission", color: theme.curate }]}
+                height={170}
+                onSelect={onSelect}
+                labelLast
+              />
+            </figure>
+          </Pair>
+        </PanelBody>
+        <Facts>
+          <SupplyFact
+            totalWei={m.totalWei}
+            supplyPct={m.supplyPct}
+            supplyWei={m.supplyWei}
+            duration={m.duration}
+            color={theme.curate}
+          />
+          <div>
+            <dt>Entries curated</dt>
+            <dd>
+              {m.entriesTotal.toLocaleString()}
+              {m.entriesTotalIsFloor ? "+" : ""}
+            </dd>
+            <dd>
+              {m.registryCount > 1 && <>Across {m.registryCount} registries. </>}
+              Every one is publicly listed, challengeable and on-chain.
+            </dd>
+          </div>
+          <div>
+            <dt>Average per submission</dt>
+            <dd>
+              {m.avgSubLast12 === null ? "—" : fmtWhole(m.avgSubLast12)}
+              <small>PNK</small>
+            </dd>
+            <dd>
+              Over the last 12 months.
+              {m.priceDivision !== null && <> {mult(up(m.priceDivision))}× {m.priceDivision >= 1 ? "less" : "more"} than in the first 12.</>}
+            </dd>
+          </div>
+          <div>
+            <dt>Contributors paid</dt>
+            <dd>{m.contributors.toLocaleString()}</dd>
+            <dd>Independent curators. No recipient is guaranteed a monthly allocation.</dd>
+          </div>
+        </Facts>
+      </Panel>
     </>
-  );
-}
-
-export function CurateToDate({ data }: { data: CurateData }) {
-  const m = useCurateOverview(data);
-  if (m.ascending.length === 0) return null;
-  const first = m.ascending[0];
-
-  return (
-    <ToDate>
-      <ToDateLabel>Program to date</ToDateLabel>
-      <ToDateGrid>
-        <ToDateItem>
-          <div className="n">{formatPNKWhole(m.totalWei)}</div>
-          <div className="t">
-            PNK distributed
-            <br />
-            in total
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{m.months}</div>
-          <div className="t">
-            monthly distributions
-            <br />
-            since {formatMonthLabel(first.label)}
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">
-            {m.entriesTotal.toLocaleString()}
-            {m.entriesTotalIsFloor ? "+" : ""}
-          </div>
-          <div className="t">
-            entries curated
-            <br />
-            {m.registryCount > 1 ? `across ${m.registryCount} registries` : "and on-chain"}
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{m.contributors.toLocaleString()}</div>
-          <div className="t">
-            contributors
-            <br />
-            paid
-          </div>
-        </ToDateItem>
-        <Supply>
-          <SupplyContext>
-            The all-time total is <b>about {m.supplyPct}% of PNK total supply</b>
-            {m.duration !== null && <>, spread over {m.duration}</>}.
-          </SupplyContext>
-          <SupplyTrack>
-            <SupplyFill $pct={m.supplyPct} />
-          </SupplyTrack>
-          <SupplyCaption>{m.supplyPct}% of {formatPNKWhole(m.supplyWei)} PNK total supply</SupplyCaption>
-        </Supply>
-      </ToDateGrid>
-    </ToDate>
   );
 }

@@ -31,6 +31,50 @@ export function formatMonthLabel(label: string): string {
   return `${MONTH_NAMES[Number(match[2]) - 1]} ${match[1]}`;
 }
 
+// The month a stretch of time starts in: "Jan 2021" for the combined bucket too.
+export const formatStart = (label: string): string => formatMonthLabel(label.replace(/ & \d{2}$/, ""));
+
+const FULL_MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+// What a month can be searched by: "2025-10", "Oct 2025" and "October 2025".
+export function monthSearchText(label: string): string {
+  const [year, ...months] = label.match(/\d+/g) ?? [];
+  return [label, formatMonthLabel(label), ...months.map((month) => FULL_MONTH_NAMES[Number(month) - 1]), year].join(" ");
+}
+
+// The month a search names ("oct 2025", "October 2025", "2025-10"), as "2025-10".
+export function parseMonth(query: string): string | null {
+  const text = query.trim().toLowerCase();
+  const digits = text.match(/^(\d{4})[-/ ](\d{1,2})$/);
+  const words = text.match(/^([a-z]{3,9})\.? +(\d{4})$/);
+  const month = digits
+    ? Number(digits[2])
+    : words
+      ? FULL_MONTH_NAMES.findIndex((name) => name.toLowerCase().startsWith(words[1])) + 1
+      : 0;
+  if (month < 1 || month > 12) return null;
+  return `${(digits ?? words)?.[digits ? 1 : 2]}-${String(month).padStart(2, "0")}`;
+}
+
+// Whether a label covers a month: itself, or a combined bucket it is part of.
+export const coversMonth = (label: string, month: string): boolean =>
+  label === month || (monthsInLabel(label) > 1 && label.startsWith(month.slice(0, 5)) && label.slice(5).includes(month.slice(5)));
+
+// Whether a month is still running (UTC, like the snapshots), so its figures will grow.
+export const isRunningMonth = (label: string, now = Date.now()): boolean =>
+  label === new Date(now).toISOString().slice(0, 7);
+
+// "Mar 2025", "Mar and Apr 2025"-style lists for notices, cut short when long.
+export function listMonths(labels: string[]): string {
+  const names = labels.map(formatMonthLabel);
+  if (names.length <= 1) return names.join("");
+  const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more months`] : names;
+  return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
+}
+
 // How many calendar months a period label covers: 1 for "2021-03", 2 for the
 // combined "2021-01 & 02" bucket. Distribution counts and month counts differ
 // exactly by these multi-month buckets.

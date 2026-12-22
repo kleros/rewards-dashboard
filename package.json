@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --import tsx --test test/*.test.ts",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "digest": "tsx scripts/build-snapshot-digest.ts"
   },
   "dependencies": {
     "react": "^18.3.1",
