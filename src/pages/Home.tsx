@@ -221,12 +221,9 @@ export default function Home() {
   };
 
   const loading = PAID_PROGRAMS.some((id) => programs[id].phase === "fetching");
-  // What the total leaves out: a program, or part of one, that didn't load.
+  // What the figures leave out: a program, or part of one, that didn't load.
   const missing = PAID_PROGRAMS.filter((id) => programs[id].phase === "error" || programs[id].errors.length > 0);
-  const shown = PAID_PROGRAMS.filter((id) => programs[id].phase === "done");
-  const total = shown.reduce((sum, id) => sum + add(programs[id].months ?? {}), 0n);
 
-  // The chart adds up the same programs as the total.
   const stakingShown = staking.phase === "done" ? staking.data : null;
   const curateShown = curate.phase === "done" ? curate.data : null;
   const pohShown = poh.phase === "done" ? pohMonths : null;
@@ -257,27 +254,38 @@ export default function Home() {
   }, [timeline, stakingShown, curateShown, pohShown]);
   const unfinished = points.filter((point) => point.partial);
 
+  const total = timeline.reduce((sum, { amounts }) => amounts.reduce((all, wei) => all + wei, sum), 0n);
+
   const asked = params.get("month");
   const picked = points.some((point) => point.label === asked) ? asked : null;
   const pick = (month: string | null) =>
     setParams(month === null || month === picked ? {} : { month }, { replace: true });
 
+  // The headline is a month, the chosen one or the last that every program has
+  // paid for. The total since 2021 is a line under the programs it adds up, not
+  // the headline: on its own it says little, as it mixes unrelated programs.
+  const headline =
+    points.find((point) => point.label === picked) ?? points.filter((point) => !point.partial).pop() ?? points[points.length - 1];
+  const headlineWei = timeline.find(({ label }) => label === headline?.label)?.amounts.reduce((sum, wei) => sum + wei, 0n);
+
   return (
     <>
       <Top>
         <div>
-          <h1>Paid by Kleros to jurors, curators and verified humans</h1>
+          <h1>
+            {loading || !headline
+              ? "Paid by Kleros"
+              : `Paid by Kleros for ${formatMonthLabel(headline.label)}${headline.partial ? ", so far" : ""}`}
+          </h1>
           <Headline>
-            {loading || shown.length === 0 ? (
-              <Waiting role="status" aria-label={loading ? "Adding up the total" : "The total didn't load"} />
+            {loading || headlineWei === undefined ? (
+              <Waiting role="status" aria-label={loading ? "Loading the latest month" : "The latest month didn't load"} />
             ) : (
-              formatPNKWhole(total)
+              formatPNKWhole(headlineWei)
             )}
             <small>PNK</small>
           </Headline>
-          <Label style={{ marginTop: 8 }}>
-            {loading || timeline.length === 0 ? "\u00a0" : `Since ${formatStart(timeline[0].label)}`}
-          </Label>
+          <Label style={{ marginTop: 8 }}>To jurors, curators and verified humans</Label>
         </div>
         <div>
           <h2>What was a wallet paid?</h2>
@@ -287,7 +295,7 @@ export default function Home() {
 
       {!loading && missing.length > 0 && (
         <Notice tone="error" onRetry={() => missing.forEach((id) => programs[id].retry())}>
-          <b>The total is missing some rewards.</b> Not everything loaded from {names(missing)}.
+          <b>Some rewards are missing.</b> Not everything loaded from {names(missing)}, so the figures on this page may be too low.
         </Notice>
       )}
 
@@ -342,7 +350,7 @@ export default function Home() {
                 value={agents.data.totals.accepted.toLocaleString()}
                 caption={agents.data.totals.accepted === 1 ? "accepted entry" : "accepted entries"}
               />
-              <Figure value={`${formatPNKWhole(agents.data.totals.earned)} PNK`} caption="earned, not in the total" />
+              <Figure value={`${formatPNKWhole(agents.data.totals.earned)} PNK`} caption="earned" />
             </>
           ) : (
             <>
@@ -352,6 +360,13 @@ export default function Home() {
           )}
         </ProgramLine>
       </Programs>
+      {/* Left out when something didn't load: it would be too low. */}
+      <Foot style={{ marginTop: 12, minHeight: 20 }}>
+        {!loading &&
+          missing.length === 0 &&
+          timeline.length > 0 &&
+          `Staking, Curate and Proof of Humanity together: ${formatPNKWhole(total)} PNK since ${formatStart(timeline[0].label)}.`}
+      </Foot>
     </>
   );
 }
