@@ -25,6 +25,8 @@ export default defineConfig({
           rename: (fileName) => `${fileName.replace(/-index$/, "")}.json`,
           transform: (content, filename) => validateRewardsIndex(content, filename),
         },
+        // Each snapshot's total, for agents and scripts: public/llms.txt points here.
+        { src: "src/assets/snapshot-digest.json", dest: "." },
       ],
     }),
     react(),

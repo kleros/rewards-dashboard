@@ -65,6 +65,10 @@ Validation (shared logic in [scripts/validate-rewards-index.ts](scripts/validate
 
 Serving is configured for Netlify (Kleros's host) in [netlify.toml](netlify.toml): one wildcard CORS rule (`Access-Control-Allow-Origin: *` for `/*.json`), a revalidate-always cache policy so a new month is visible immediately, and an **unforced** SPA fallback so real manifest files are served verbatim rather than the app shell. On another host, replicate: keep the SPA catch-all from shadowing real files (safe on Netlify/Vercel by default; on Cloudflare Pages the catch-all must be ordered *below* explicit rules for the manifests), and add the CORS header.
 
+### Guide for AI agents
+
+An agent that fetches a page without running JavaScript sees an empty shell, so [public/llms.txt](public/llms.txt), served at **`/llms.txt`**, tells it where the data is and how to read it. The footer, a `<link>` in the page head and the `<noscript>` text point to it. `snapshot-digest.json` is published beside it, at `/snapshot-digest.json`, so that adding up Staking doesn't take a 60 MB download. `test/llms.test.ts` fails when an address, a rate or the season's dates in the guide no longer matches the code; when a data source changes, update the guide too.
+
 ## Adding a new rewards section
 
 See the step-by-step guide in [docs/adding-a-rewards-section.md](docs/adding-a-rewards-section.md) — it covers structuring the snapshot JSONs (with a validation script), uploading them to IPFS via Kleros' Filebase, publishing the index, and wiring up the hook, page, route, and home card. Short version:

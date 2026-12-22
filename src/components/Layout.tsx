@@ -338,6 +338,7 @@ export default function Layout({ themeName, toggleTheme }: LayoutProps) {
         <FooterInner>
           <span>Reward figures come from IPFS snapshots and subgraphs published by Kleros.</span>
           <span>
+            <a href="/llms.txt">For AI agents</a>
             <a href="https://github.com/kleros/rewards-dashboard" target="_blank" rel="noreferrer">
               Source code
             </a>

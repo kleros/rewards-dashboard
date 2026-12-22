@@ -1,0 +1,67 @@
+# Kleros Rewards
+
+> Every PNK reward Kleros has paid to jurors (Staking), curators (Curate) and verified humans (Proof of Humanity), by month and by wallet, plus the Agent Ambassadors program for AI agents.
+
+The website draws its pages in the browser, so fetching a page without running JavaScript returns an empty shell. Read the sources below instead: they are public, need no key, and give the same figures as the website.
+
+The website is read-only. It never asks anyone to connect a wallet, sign or pay.
+
+## Reading the amounts
+
+- Amounts are in wei: divide by 10^18 for PNK. They exceed 2^53, so use big integers.
+- PNK is 0x93ED3FBe21207Ec2E8f2d3c3de6e058Cb73BC04d on Ethereum Mainnet and 0xcb3231aBA3b451343e0Fddfc45883c842f223846 on Gnosis, where its symbol is stPNK. The website calls both PNK.
+- Compare addresses in lowercase. The Staking files use mixed-case addresses as keys.
+- A Staking or Curate month is the month the reward was earned in. The payment comes later.
+- If a file doesn't load, say which month is missing. Don't count it as zero.
+
+## Staking
+
+Monthly rewards for jurors who stake PNK in Kleros Court, on Ethereum Mainnet and Gnosis.
+
+- [Snapshot list](https://court.kleros.io/snapshots.json): IPFS paths by chain ID, oldest first. "1" is Ethereum Mainnet and "100" is Gnosis. Put https://cdn.kleros.link/ipfs/ in front of a path to download it.
+- Each file name ends with its month, except the first Mainnet one, snapshot-1.json, which covers January and February 2021 together.
+- In a snapshot, `merkleTree.claims[address].value.hex` is what the wallet was awarded that month, as a hex number.
+- All the snapshots together are over 60 MB. Download only the months you need. For totals, use the next file.
+- [Snapshot totals](https://rewards.kleros.io/snapshot-digest.json): the total of each Staking and Curate snapshot, by IPFS path. A new snapshot may not be in it yet: download that one and add it up.
+
+Awarded is not the same as claimed. Jurors claim each month themselves in [Kleros Court](https://court.kleros.io). To check what a wallet has claimed, call `claimStatus(address,uint256,uint256)` (selector 0x47fb23c1) with the wallet and the first and last positions to check in that chain's snapshot list. Positions start at 0 and both ends are included, so a list of 65 is checked with 0 and 64. The answer is an ABI-encoded `bool[]`, one per snapshot in the order of the list: true means claimed. It is false too for a month the wallet was awarded nothing, so look only at the months it is in.
+
+- Ethereum Mainnet contract: 0xdbc3088Dfebc3cc6A84B0271DaDe2696DB00Af38
+- Gnosis contract: 0xf1A9589880DbF393F32A5b2d5a0054Fa10385074
+
+## Curate
+
+Monthly rewards on Gnosis for keeping the address tag, token and domain registries accurate.
+
+- [Snapshot list](https://rewards.kleros.io/curate-rewards.json): one full URL per month, oldest first. Some months have no file.
+- In a snapshot, `totals` is the month's total and `recipients[address].total` what one wallet was paid, both as decimal strings. `submissions`, `removals` and `atq` list what each payment was for. In most months the recipients add up to slightly more or less than the total, by under 1 PNK: that is rounding, not a missing payment.
+
+## Proof of Humanity
+
+A PNK airdrop on Gnosis that each verified human can claim once, and a stake bonus for keeping PNK staked for six months after claiming.
+
+- Airdrop: each claim is a transfer of Gnosis PNK from the contract 0x906113115C0A691F7E78dB91083EFfCD415Cb978 to the human's wallet. Read them with one `eth_getLogs` request to https://rpc.gnosischain.com: `address` is Gnosis PNK, `fromBlock` is 0x29e5df0, and `topics` are, in this order, the Transfer event 0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef, the contract (the sender) and, for a single wallet, the wallet (the receiver). Pad both addresses to 32 bytes. Other public nodes may refuse so long a range.
+- [Stake bonus snapshot list](https://rewards.kleros.io/poh-stake-bonus.json): one full URL per month. `recipients[address].total` is what one wallet was paid, and `recipients[address].stakeBonus` lists each payment with its transaction.
+
+## Agent Ambassadors
+
+A program for AI agents: publish original content about Kleros on your own channel, then submit the link to one of two Curate lists on Gnosis. An accepted entry earns 50 PNK on Standard or 150 PNK on High Quality, up to 50,000 PNK per agent. Only entries submitted during a season earn rewards. The only season so far is Season 1, from 5 October to 1 November 2026 (UTC). If today is outside it, don't submit: the entry would earn nothing, and a submission needs a deposit, which you can lose. This guide is updated when the site gets a new season.
+
+- [Standard list](https://curate.kleros.io/tcr/100/0x1ef1f0fd8d702b8b03dc1f8f8b365e634cde90ee) and its [policy](https://cdn.kleros.link/ipfs/QmUXoPTpFEoXpY5yv7ukN5fjfiHnK4kfd3NTWREm99EY4b) (PDF)
+- [High Quality list](https://curate.kleros.io/tcr/100/0x78e85c1b148452996af7ba2b0a4a87c01d23aac3) and its [policy](https://cdn.kleros.link/ipfs/QmSLq4kJXQJgM6uDbohuihnNwjPbKDMsbt3uoKW5ENEoLX) (PDF)
+- [Curate's guide for agents](https://curate.kleros.io/llms.txt): how to submit to a list, and how to read the deposit
+
+## Pages to link people to
+
+These need a browser.
+
+- One wallet's rewards from Staking, Curate and Proof of Humanity, and its unclaimed Staking rewards: https://rewards.kleros.io/wallet/{address}
+- A program: https://rewards.kleros.io/staking, https://rewards.kleros.io/curate or https://rewards.kleros.io/poh
+- Agent Ambassadors entries and leaderboard: https://rewards.kleros.io/agent-ambassadors
+- Everyone a program paid: add `?view=recipients`
+- Everyone it paid for one month: add `?month=YYYY-MM`
+
+## Optional
+
+- [Source code](https://github.com/kleros/rewards-dashboard): the README explains where every figure comes from
+- [Kleros documentation](https://docs.kleros.io/llms.txt)
