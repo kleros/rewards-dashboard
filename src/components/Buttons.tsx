@@ -1,41 +1,49 @@
-import styled from "styled-components";
+import styled, { css } from "styled-components";
+
+const base = css`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+`;
 
 export const PrimaryButton = styled.button`
-  padding: 9px 18px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  border-radius: 9px;
-  cursor: pointer;
-  color: ${({ theme }) => theme.textOnPrimary};
-  background: ${({ theme }) => theme.primaryBlue};
-  transition: background 0.15s ease, filter 0.1s ease;
+  ${base}
+  border: 1px solid transparent;
+  color: ${({ theme }) => theme.onAccent};
+  background: ${({ theme }) => theme.accent};
 
-  &:hover {
-    background: ${({ theme }) => theme.secondaryBlue};
-  }
-
-  &:active {
-    filter: brightness(0.92);
+  &:hover:not(:disabled) {
+    background: ${({ theme }) => theme.accentHover};
   }
 `;
 
 export const SecondaryButton = styled.button`
-  padding: 9px 16px;
-  font-size: 13px;
-  border-radius: 9px;
-  cursor: pointer;
-  border: 1px solid ${({ theme }) => theme.stroke};
-  background: ${({ theme }) => theme.whiteBackground};
-  color: ${({ theme }) => theme.primaryText};
-  transition: border-color 0.15s ease, background 0.15s ease;
+  ${base}
+  border: 1px solid ${({ theme }) => theme.lineStrong};
+  background: ${({ theme }) => theme.surface};
+  color: ${({ theme }) => theme.text};
 
-  &:hover {
-    border-color: ${({ theme }) => theme.accent};
-    background: ${({ theme }) => theme.hoverBackground};
+  &:hover:not(:disabled) {
+    background: ${({ theme }) => theme.hover};
+    border-color: ${({ theme }) => theme.textFaint};
   }
+`;
 
-  &:active {
-    background: ${({ theme }) => theme.activeBackground};
-  }
+export const IconButton = styled(SecondaryButton)`
+  width: 38px;
+  padding: 0;
 `;

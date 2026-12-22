@@ -37,3 +37,13 @@ export function layoutSpans(count: number, spanAt: (column: number) => number | 
   }
   return cells;
 }
+
+// The entries with the last one (a table's total column) moved next to the first.
+export const totalSecond = <T>(entries: T[]): T[] =>
+  entries.length < 3 ? entries : [entries[0], entries[entries.length - 1], ...entries.slice(1, -1)];
+
+// Every word of the query appears somewhere in the text.
+export const matchesSearch = (query: string, text: string): boolean => {
+  const haystack = text.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => haystack.includes(word));
+};

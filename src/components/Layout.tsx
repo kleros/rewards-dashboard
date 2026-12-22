@@ -1,106 +1,170 @@
-import { NavLink, Link, Outlet } from "react-router-dom";
+import { Suspense, useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import styled from "styled-components";
 
 import logoUrl from "assets/logo.svg";
+import { PROGRAM_LIST } from "consts/programs";
+import { useScrollPosition } from "hooks/useScrollPosition";
+import { HEADER_HEIGHT } from "styles/global";
+
+import CommandMenu from "./CommandMenu";
+import { HomeIcon, MoonIcon, SearchIcon, SunIcon } from "./Icons";
+import Solid from "./Solid";
+
+const PHONE = "@media (max-width: 860px)";
 
 const Container = styled.div`
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+
+  ${PHONE} {
+    padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+`;
+
+const SkipLink = styled.a`
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 200;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-weight: 600;
+  color: ${({ theme }) => theme.onAccent};
+  background: ${({ theme }) => theme.accent};
+  transform: translateY(-80px);
+
+  &:focus {
+    transform: none;
+  }
 `;
 
 const Header = styled.header`
   position: sticky;
   top: 0;
-  z-index: 100;
-  background: ${({ theme }) =>
-    theme.name === "dark" ? "rgba(26, 22, 37, 0.88)" : "rgba(30, 7, 95, 0.92)"};
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid #ffffff14;
+  z-index: 50;
+  background: ${({ theme }) => theme.canvas}e6;
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid ${({ theme }) => theme.line};
 `;
 
-const HeaderContent = styled.div`
+const Inner = styled.div`
   width: 100%;
-  max-width: 1140px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 12px 20px;
+  padding: 0 24px;
+
+  @media (max-width: 760px) {
+    padding: 0 16px;
+  }
+`;
+
+const Bar = styled(Inner)`
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  min-height: 64px;
+  gap: 8px;
+  height: ${HEADER_HEIGHT}px;
 `;
 
 const Brand = styled(Link)`
   display: flex;
-  align-items: baseline;
-  gap: 9px;
-  margin-right: auto;
-  color: ${({ theme }) => theme.white};
+  align-items: center;
+  gap: 10px;
+  margin-right: 20px;
+  font-size: 16px;
   font-weight: 700;
-  font-size: 17px;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   white-space: nowrap;
+  color: ${({ theme }) => theme.text};
+
+  @media (max-width: 360px) {
+    margin-right: 0;
+    font-size: 15px;
+  }
 
   &:hover {
-    color: ${({ theme }) => theme.white};
-    opacity: 0.88;
+    text-decoration: none;
   }
 
-  small {
-    font-weight: 400;
-    font-size: 12px;
-    color: ${({ theme }) => theme.lavenderPurple};
+  i {
+    width: 26px;
+    height: 24px;
+    background: ${({ theme }) => theme.accent};
+    mask: url("${logoUrl}") center / contain no-repeat;
+    -webkit-mask: url("${logoUrl}") center / contain no-repeat;
   }
-`;
-
-const Logo = styled.img`
-  height: 22px;
-  align-self: center;
 `;
 
 const Nav = styled.nav`
   display: flex;
-  align-items: center;
-  gap: 3px;
-  background: #ffffff0f;
-  border: 1px solid #ffffff0f;
-  border-radius: 11px;
-  padding: 3px;
+  gap: 2px;
+  margin-right: auto;
 
-  @media (max-width: 900px) {
-    order: 3;
-    width: 100%;
-    flex-wrap: wrap;
+  a {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 550;
+    white-space: nowrap;
+    color: ${({ theme }) => theme.textSoft};
+    transition: background 0.15s ease, color 0.15s ease;
+
+    &:hover {
+      text-decoration: none;
+      color: ${({ theme }) => theme.text};
+      background: ${({ theme }) => theme.active};
+    }
+
+    &.active {
+      color: ${({ theme }) => theme.accent};
+      background: ${({ theme }) => theme.accentSoft};
+    }
+  }
+
+  ${PHONE} {
+    display: none;
   }
 `;
 
-const StyledNavLink = styled(NavLink)`
-  color: ${({ theme }) => theme.lavenderPurple};
+const Search = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 8px 0 12px;
+  border-radius: 10px;
+  cursor: pointer;
   font-size: 14px;
-  padding: 7px 14px;
-  border-radius: 8px;
-  white-space: nowrap;
-  transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  color: ${({ theme }) => theme.textSoft};
+  background: ${({ theme }) => theme.surface};
+  border: 1px solid ${({ theme }) => theme.lineStrong};
+  transition: border-color 0.15s ease;
 
   &:hover {
-    color: ${({ theme }) => theme.white};
-    background: #ffffff14;
+    border-color: ${({ theme }) => theme.textFaint};
   }
 
-  &.active {
-    color: ${({ theme }) => theme.darkPurple};
-    background: ${({ theme }) => theme.lavenderPurple};
-    font-weight: 600;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  kbd {
+    padding: 2px 6px;
+    border-radius: 5px;
+    font: inherit;
+    font-size: 12px;
+    color: ${({ theme }) => theme.textFaint};
+    background: ${({ theme }) => theme.sunken};
   }
 
-  @media (max-width: 900px) {
-    flex: 1 0 auto;
-    text-align: center;
-    font-size: 13px;
-    padding: 8px 6px;
+  ${PHONE} {
+    margin-left: auto;
+    padding-right: 12px;
+
+    kbd {
+      display: none;
+    }
   }
 `;
 
@@ -110,77 +174,91 @@ const ThemeButton = styled.button`
   width: 38px;
   height: 38px;
   flex-shrink: 0;
-  background: #ffffff0f;
-  border: 1px solid #ffffff1f;
-  border-radius: 11px;
-  color: ${({ theme }) => theme.white};
+  border: none;
+  border-radius: 10px;
+  background: none;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
-
-  svg {
-    display: block;
-  }
+  color: ${({ theme }) => theme.textSoft};
 
   &:hover {
-    border-color: #ffffff66;
-    background: #ffffff1a;
+    color: ${({ theme }) => theme.text};
+    background: ${({ theme }) => theme.active};
   }
+`;
 
-  &:active {
-    background: #ffffff29;
+// Phones get the programs as a tab bar at the thumb instead of a wrapped menu.
+const TabBar = styled.nav`
+  display: none;
+
+  ${PHONE} {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 50;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: ${({ theme }) => theme.surface};
+    border-top: 1px solid ${({ theme }) => theme.line};
+
+    a {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      height: 60px;
+      font-size: 11px;
+      font-weight: 600;
+      color: ${({ theme }) => theme.textFaint};
+
+      &:hover {
+        text-decoration: none;
+      }
+
+      &.active {
+        color: ${({ theme }) => theme.accent};
+      }
+    }
   }
 `;
 
 const Main = styled.main`
   flex: 1;
-  width: 100%;
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 28px 20px 48px;
+  outline: none;
+`;
+
+const Page = styled(Inner)`
+  padding-top: 40px;
+  padding-bottom: 72px;
+  animation: rise 0.3s ease;
+
+  @media (max-width: 760px) {
+    padding-top: 24px;
+    padding-bottom: 40px;
+  }
 `;
 
 const Footer = styled.footer`
-  border-top: 1px solid ${({ theme }) => theme.stroke};
-  font-size: 12px;
-  color: ${({ theme }) => theme.secondaryText};
+  border-top: 1px solid ${({ theme }) => theme.line};
+  font-size: 13px;
+  color: ${({ theme }) => theme.textFaint};
 `;
 
-const FooterContent = styled.div`
-  width: 100%;
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 14px 20px;
+const FooterInner = styled(Inner)`
   display: flex;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-top: 20px;
+  padding-bottom: 20px;
+
+  span:last-child {
+    display: flex;
+    gap: 20px;
+  }
 `;
 
-function SunIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="5" fill="currentColor" />
-      <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-        <line x1="12" y1="1" x2="12" y2="3" />
-        <line x1="12" y1="21" x2="12" y2="23" />
-        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-        <line x1="1" y1="12" x2="3" y2="12" />
-        <line x1="21" y1="12" x2="23" y2="12" />
-        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-      </g>
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" fill="currentColor" />
-    </svg>
-  );
-}
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 interface LayoutProps {
   themeName: string;
@@ -188,37 +266,86 @@ interface LayoutProps {
 }
 
 export default function Layout({ themeName, toggleTheme }: LayoutProps) {
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useScrollPosition();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setMenuOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <Container>
+      <SkipLink href="#main">Skip to content</SkipLink>
       <Header>
-        <HeaderContent>
+        <Bar>
           <Brand to="/">
-            <Logo src={logoUrl} alt="" /> Kleros Rewards <small>Dashboard</small>
+            <i />
+            Kleros Rewards
           </Brand>
-          <Nav>
-            <StyledNavLink to="/staking">Staking</StyledNavLink>
-            <StyledNavLink to="/curate">Curate</StyledNavLink>
-            <StyledNavLink to="/poh">Proof of Humanity</StyledNavLink>
-            <StyledNavLink to="/agent-ambassadors">Agent Ambassadors</StyledNavLink>
+          <Nav aria-label="Programs">
+            {PROGRAM_LIST.map((program) => (
+              <NavLink key={program.id} to={program.path}>
+                {program.name}
+              </NavLink>
+            ))}
           </Nav>
-          <ThemeButton onClick={toggleTheme} title="Toggle theme">
-            {themeName === "dark" ? <SunIcon /> : <MoonIcon />}
+          <Search type="button" onClick={() => setMenuOpen(true)} aria-keyshortcuts="Meta+K Control+K">
+            <SearchIcon size={15} />
+            Find a wallet
+            <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
+          </Search>
+          <ThemeButton
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${themeName === "dark" ? "light" : "dark"} theme`}
+            title={`Switch to ${themeName === "dark" ? "light" : "dark"} theme`}
+          >
+            {themeName === "dark" ? <SunIcon size={18} /> : <MoonIcon size={18} />}
           </ThemeButton>
-        </HeaderContent>
+        </Bar>
       </Header>
-      <Main>
-        <Outlet />
+      <Main id="main" tabIndex={-1}>
+        <Suspense fallback={null}>
+          <Page key={pathname}>
+            <Outlet />
+          </Page>
+        </Suspense>
       </Main>
       <Footer>
-        <FooterContent>
-          <span>Reward data is fetched from IPFS snapshots and subgraphs published by Kleros.</span>
+        <FooterInner>
+          <span>Reward figures come from IPFS snapshots and subgraphs published by Kleros.</span>
           <span>
+            <a href="https://github.com/kleros/rewards-dashboard" target="_blank" rel="noreferrer">
+              Source code
+            </a>
             <a href="https://kleros.io" target="_blank" rel="noreferrer">
               kleros.io
             </a>
           </span>
-        </FooterContent>
+        </FooterInner>
       </Footer>
+      <TabBar aria-label="Sections">
+        <NavLink to="/" end>
+          <HomeIcon size={20} />
+          Overview
+        </NavLink>
+        {PROGRAM_LIST.map((program) => (
+          <NavLink key={program.id} to={program.path}>
+            <Solid kind={program.solid} size={20} strokeWidth={1.2} />
+            {program.short}
+          </NavLink>
+        ))}
+      </TabBar>
+      <CommandMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
     </Container>
   );
 }

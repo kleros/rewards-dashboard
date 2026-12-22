@@ -1,5 +1,4 @@
 import { RefObject, useEffect, useRef, useState } from "react";
-import styled from "styled-components";
 
 // Measure a container's width with a ResizeObserver so SVG charts render at
 // real pixel size (stretching a viewBox with preserveAspectRatio="none" would
@@ -33,7 +32,7 @@ export function niceTicks(maxValue: number, target = 4): { max: number; ticks: n
   return { max, ticks };
 }
 
-// "300k" / "1.2M" style axis labels.
+// "300K" / "1.2M" style axis labels.
 export function fmtCompact(value: number): string {
   if (value === 0) return "0";
   if (Math.abs(value) >= 1e6) {
@@ -42,7 +41,7 @@ export function fmtCompact(value: number): string {
   }
   if (Math.abs(value) >= 1e3) {
     const k = value / 1e3;
-    return `${Number.isInteger(k) ? k : k.toFixed(1)}k`;
+    return `${Number.isInteger(k) ? k : k.toFixed(1)}K`;
   }
   return String(Math.round(value));
 }
@@ -63,7 +62,7 @@ export function isYearTick(label: string, index: number): boolean {
 
 export const yearOf = (label: string): string => label.split("-")[0] ?? label;
 
-// Rounded-top column path: 4px radius at the data end, square at the baseline.
+// Rounded-top column path: rounded at the data end, square at the baseline.
 export function columnPath(x: number, y: number, width: number, height: number, radius: number): string {
   const r = Math.max(0, Math.min(radius, width / 2, height));
   return [
@@ -75,84 +74,4 @@ export function columnPath(x: number, y: number, width: number, height: number, 
     `h-${width.toFixed(1)}`,
     "z",
   ].join(" ");
-}
-
-// ---- shared hover tooltip -------------------------------------------------
-
-export interface TooltipState {
-  x: number; // px, relative to the chart container
-  y: number;
-  content: React.ReactNode;
-}
-
-export const ChartContainer = styled.div`
-  position: relative;
-  width: 100%;
-`;
-
-export const TipBox = styled.div`
-  position: absolute;
-  pointer-events: none;
-  z-index: 5;
-  background: ${({ theme }) => (theme.name === "dark" ? "#241F31" : theme.white)};
-  border: 1px solid ${({ theme }) => theme.stroke};
-  border-radius: 9px;
-  padding: 9px 12px;
-  font-size: 11.5px;
-  white-space: nowrap;
-  box-shadow: 0 8px 24px ${({ theme }) => theme.hoveredShadow};
-  color: ${({ theme }) => theme.secondaryText};
-`;
-
-export const TipTitle = styled.div`
-  font-weight: 700;
-  margin-bottom: 5px;
-  font-size: 12px;
-  color: ${({ theme }) => theme.primaryText};
-`;
-
-export const TipRow = styled.div<{ $rule?: boolean }>`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 18px;
-  line-height: 1.7;
-
-  b {
-    color: ${({ theme }) => theme.primaryText};
-    font-weight: 600;
-  }
-
-  ${({ $rule, theme }) =>
-    $rule &&
-    `
-  margin-top: 5px;
-  border-top: 1px solid ${theme.stroke};
-  padding-top: 5px;
-  `}
-`;
-
-export const TipKeyWrap = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-`;
-
-// Tooltip rows key their series with a short stroke of the series color.
-export const TipKey = styled.i<{ $color: string }>`
-  width: 10px;
-  height: 3px;
-  border-radius: 2px;
-  display: inline-block;
-  background: ${({ $color }) => $color};
-`;
-
-const TIP_WIDTH = 190;
-
-// Clamp the tooltip inside the measured container and keep it above the cursor.
-export function tipPosition(tip: TooltipState, containerWidth: number): { left: number; top: number } {
-  return {
-    left: Math.max(0, Math.min(tip.x + 14, containerWidth - TIP_WIDTH)),
-    top: Math.max(0, tip.y - 14),
-  };
 }

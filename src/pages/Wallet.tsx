@@ -1,0 +1,527 @@
+import { Fragment, useEffect, useMemo } from "react";
+import { Link, useParams } from "react-router-dom";
+import styled, { useTheme } from "styled-components";
+
+import { CopyButton, Mono } from "components/Address";
+import Amount from "components/Amount";
+import { SecondaryButton } from "components/Buttons";
+import TimelineChart, { ChartLegend } from "components/charts/TimelineChart";
+import { ChevronRight, DownloadIcon } from "components/Icons";
+import Identicon from "components/Identicon";
+import Notice from "components/Notice";
+import { useTitle } from "components/PageHeader";
+import { Headline, Label, Muted, Panel, PanelBody, PanelHead } from "components/Panel";
+import Solid from "components/Solid";
+import TagAddress from "components/TagAddress";
+import WalletSearch from "components/WalletSearch";
+import { PAID_PROGRAMS, PaidProgramId, PROGRAMS } from "consts/programs";
+import { useCurateRewards } from "hooks/useCurateRewards";
+import { usePohRewards } from "hooks/usePohRewards";
+import { useStakingRewards } from "hooks/useStakingRewards";
+import { NARROW } from "styles/global";
+import { isAddress, rememberWallet } from "utils/address";
+import { downloadBlob, formatMonthLabel, formatPNKWhole, shortAddress, toCsv, toPnkNumber } from "utils/format";
+import type { ProgressState } from "utils/fetchSnapshots";
+import type { Phase } from "utils/resource";
+import { mergeTimelines } from "utils/timeline";
+import {
+  curateWallet,
+  monthlyAmounts,
+  pohWallet,
+  stakingWallet,
+  walletCsv,
+  WalletLine,
+  WalletMonth,
+  WalletProgram,
+} from "utils/wallet";
+
+const Identity = styled.header`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+  margin-bottom: 24px;
+
+  h1 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  p {
+    display: flex;
+    gap: 16px;
+    margin-top: 2px;
+    font-size: 14px;
+  }
+
+  ${NARROW} {
+    h1 {
+      font-size: 17px;
+    }
+  }
+`;
+
+const Split = styled.dl`
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 28px 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: ${({ theme }) => theme.line};
+  border: 1px solid ${({ theme }) => theme.line};
+
+  > div {
+    padding: 16px 20px;
+    background: ${({ theme }) => theme.surface};
+  }
+
+  dt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    color: ${({ theme }) => theme.textSoft};
+  }
+
+  dt i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+
+  dd {
+    font-size: 13px;
+    color: ${({ theme }) => theme.textFaint};
+  }
+
+  dd:first-of-type {
+    font-size: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: ${({ theme }) => theme.text};
+  }
+
+  ${NARROW} {
+    grid-template-columns: 1fr;
+
+    > div {
+      padding: 12px 16px;
+    }
+  }
+`;
+
+const Bar = styled.div`
+  height: 4px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: ${({ theme }) => theme.sunken};
+
+  > div {
+    height: 100%;
+    background: ${({ theme }) => theme.accent};
+    transition: width 0.25s ease;
+  }
+`;
+
+const ProgramHead = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 20px 24px;
+
+  h2 {
+    font-size: 19px;
+  }
+
+  > :last-child {
+    margin-left: auto;
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  ${NARROW} {
+    padding: 16px;
+  }
+`;
+
+const Month = styled.details`
+  border-top: 1px solid ${({ theme }) => theme.line};
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 0 24px;
+    font-size: 14px;
+    list-style: none;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      background: ${({ theme }) => theme.hover};
+    }
+
+    svg {
+      color: ${({ theme }) => theme.textFaint};
+      transition: transform 0.15s ease;
+    }
+
+    b {
+      min-width: 92px;
+      font-weight: 600;
+    }
+
+    span:last-child {
+      margin-left: auto;
+      font-weight: 600;
+    }
+  }
+
+  &[open] summary svg {
+    transform: rotate(90deg);
+  }
+
+  ${NARROW} {
+    summary {
+      padding: 0 16px;
+    }
+  }
+`;
+
+const Lines = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  background: ${({ theme }) => theme.canvas};
+
+  td {
+    height: 40px;
+    padding: 6px 12px;
+    color: ${({ theme }) => theme.textSoft};
+    border-top: 1px solid ${({ theme }) => theme.line};
+  }
+
+  td:first-child {
+    width: 190px;
+    padding-left: 52px;
+    font-weight: 550;
+    color: ${({ theme }) => theme.text};
+    white-space: nowrap;
+  }
+
+  td:last-child {
+    padding-right: 24px;
+    text-align: right;
+    white-space: nowrap;
+    color: ${({ theme }) => theme.text};
+  }
+
+  ${NARROW} {
+    td:first-child {
+      width: auto;
+      padding-left: 16px;
+      white-space: normal;
+    }
+
+    td:last-child {
+      padding-right: 16px;
+    }
+  }
+`;
+
+const Lookup = styled.section`
+  margin-top: 44px;
+
+  h2 {
+    margin-bottom: 14px;
+    font-size: 19px;
+  }
+`;
+
+function LineDetail({ line }: { line: WalletLine }) {
+  const parts = [
+    line.source,
+    line.chainName,
+    line.address && <TagAddress address={line.address} chainName={line.chainName} />,
+    line.note &&
+      (line.txHash ? (
+        <a href={`https://gnosisscan.io/tx/${line.txHash}`} target="_blank" rel="noreferrer">
+          {line.note}
+        </a>
+      ) : (
+        line.note
+      )),
+  ].filter(Boolean);
+  return (
+    <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: "2px 16px" }}>
+      {parts.map((part, i) => (
+        <Fragment key={i}>{typeof part === "string" ? <span>{part}</span> : part}</Fragment>
+      ))}
+    </span>
+  );
+}
+
+function MonthBlock({ month, open }: { month: WalletMonth; open: boolean }) {
+  return (
+    <Month open={open}>
+      <summary>
+        <ChevronRight size={14} />
+        <b>{formatMonthLabel(month.label)}</b>
+        <Muted>
+          {month.lines.length === 1 ? month.lines[0].kind : `${month.lines.length.toLocaleString()} payments`}
+        </Muted>
+        <span>
+          <Amount wei={month.total} />
+        </span>
+      </summary>
+      <Lines aria-label={`Payments for ${formatMonthLabel(month.label)}`}>
+        <tbody>
+          {month.lines.map((line, i) => (
+            <tr key={i}>
+              <td>{line.kind}</td>
+              <td>
+                <LineDetail line={line} />
+              </td>
+              <td>
+                <Amount wei={line.amount} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Lines>
+    </Month>
+  );
+}
+
+function ProgramHistory({ program }: { program: WalletProgram }) {
+  const theme = useTheme();
+  const { name, path, solid } = PROGRAMS[program.program];
+  return (
+    <Panel>
+      <ProgramHead>
+        <span style={{ display: "flex", color: theme[program.program] }}>
+          <Solid kind={solid} size={32} strokeWidth={1.4} />
+        </span>
+        <h2>
+          <Link to={path} style={{ color: "inherit" }}>
+            {name}
+          </Link>
+        </h2>
+        <Muted>
+          {program.months.length} month{program.months.length === 1 ? "" : "s"}
+        </Muted>
+        <span>{formatPNKWhole(program.total)} PNK</span>
+      </ProgramHead>
+      {program.months.map((month, i) => (
+        <MonthBlock key={month.label} month={month} open={i === 0 && month.lines.length <= 12} />
+      ))}
+    </Panel>
+  );
+}
+
+interface Loading {
+  phase: Phase;
+  progress: ProgressState;
+  errors: string[];
+  wallet: WalletProgram | null;
+  retry: () => void;
+}
+
+function SplitItem({ id, state }: { id: PaidProgramId; state: Loading }) {
+  const theme = useTheme();
+  const { phase, progress, wallet } = state;
+  const pct = progress.total > 0 ? (progress.done / progress.total) * 100 : 0;
+  return (
+    <div>
+      <dt>
+        <i style={{ background: theme[id] }} />
+        {PROGRAMS[id].name}
+      </dt>
+      {phase === "fetching" && (
+        <>
+          <dd>…</dd>
+          <dd>
+            {id === "poh" || progress.total === 0
+              ? "Checking"
+              : `Checking ${progress.done} of ${progress.total} snapshots`}
+            <Bar>
+              <div style={{ width: `${pct}%` }} />
+            </Bar>
+          </dd>
+        </>
+      )}
+      {phase === "error" && (
+        <>
+          <dd>Unknown</dd>
+          <dd>This program didn't load.</dd>
+        </>
+      )}
+      {phase === "done" && (
+        <>
+          <dd>{wallet ? `${formatPNKWhole(wallet.total)} PNK` : "Nothing"}</dd>
+          <dd>
+            {!wallet
+              ? "No rewards for this wallet"
+              : wallet.rank !== undefined
+                ? `Number ${wallet.rank.toLocaleString()} of ${wallet.outOf.toLocaleString()} recipients`
+                : `One of ${wallet.outOf.toLocaleString()} recipients`}
+          </dd>
+        </>
+      )}
+    </div>
+  );
+}
+
+function WalletProfile({ address }: { address: string }) {
+  useTitle(shortAddress(address));
+  const theme = useTheme();
+  const staking = useStakingRewards();
+  const curate = useCurateRewards();
+  const poh = usePohRewards();
+  useEffect(() => rememberWallet(address), [address]);
+
+  const stakingPaid = useMemo(() => staking.data && stakingWallet(staking.data, address), [staking.data, address]);
+  const curatePaid = useMemo(() => curate.data && curateWallet(curate.data, address), [curate.data, address]);
+  const pohPaid = useMemo(() => poh.data && pohWallet(poh.data, address), [poh.data, address]);
+  const states: Record<PaidProgramId, Loading> = {
+    staking: { ...staking, wallet: stakingPaid },
+    curate: { ...curate, wallet: curatePaid },
+    poh: { ...poh, wallet: pohPaid },
+  };
+
+  const loading = PAID_PROGRAMS.some((id) => states[id].phase === "fetching");
+  const missing = PAID_PROGRAMS.filter((id) => states[id].phase === "error" || states[id].errors.length > 0);
+  const paid = PAID_PROGRAMS.filter((id) => states[id].phase === "done")
+    .map((id) => states[id].wallet)
+    .filter((wallet): wallet is WalletProgram => wallet !== null);
+  const total = paid.reduce((sum, program) => sum + program.total, 0n);
+
+  const timeline = useMemo(
+    () => mergeTimelines([stakingPaid, curatePaid, pohPaid].map(monthlyAmounts)),
+    [stakingPaid, curatePaid, pohPaid]
+  );
+  const series = PAID_PROGRAMS.map((id) => ({ name: PROGRAMS[id].name, color: theme[id] }));
+
+  function download() {
+    const names = Object.fromEntries(PAID_PROGRAMS.map((id) => [id, PROGRAMS[id].name])) as Record<PaidProgramId, string>;
+    downloadBlob(
+      new Blob([toCsv(walletCsv(paid, names))], { type: "text/csv" }),
+      `kleros-rewards-${address}${missing.length > 0 ? "-partial" : ""}.csv`
+    );
+  }
+
+  return (
+    <>
+      <Identity>
+        <Identicon address={address} size={52} />
+        <div>
+          <h1>
+            <Mono>{address}</Mono>
+            <CopyButton value={address} label="Copy address" />
+          </h1>
+          <p>
+            <a href={`https://etherscan.io/address/${address}`} target="_blank" rel="noreferrer">
+              Etherscan
+            </a>
+            <a href={`https://gnosisscan.io/address/${address}`} target="_blank" rel="noreferrer">
+              Gnosisscan
+            </a>
+          </p>
+        </div>
+        {!loading && paid.length > 0 && (
+          <SecondaryButton type="button" onClick={download}>
+            <DownloadIcon /> CSV
+          </SecondaryButton>
+        )}
+      </Identity>
+
+      {!loading && missing.length > 0 && (
+        <Notice tone="error" onRetry={() => missing.forEach((id) => states[id].retry())}>
+          <b>This total may be incomplete.</b> Not everything loaded from{" "}
+          {missing.map((id) => PROGRAMS[id].name).join(" and ")}.
+        </Notice>
+      )}
+
+      <Panel>
+        <PanelBody>
+          <Label>{loading ? "Found so far" : "Total rewards"}</Label>
+          <Headline>
+            {formatPNKWhole(total)}
+            <small>PNK</small>
+          </Headline>
+          <Split style={timeline.length < 2 ? { marginBottom: 0 } : undefined}>
+            {PAID_PROGRAMS.map((id) => (
+              <SplitItem key={id} id={id} state={states[id]} />
+            ))}
+          </Split>
+          {timeline.length > 1 && (
+            <>
+              <PanelHead>
+                <Label>
+                  PNK by month, {formatMonthLabel(timeline[0].label)} to{" "}
+                  {formatMonthLabel(timeline[timeline.length - 1].label)}
+                </Label>
+                <ChartLegend series={series.filter((_, k) => timeline.some((point) => point.amounts[k] > 0n))} />
+              </PanelHead>
+              <TimelineChart
+                name="Rewards to this wallet"
+                points={timeline.map(({ label, amounts }) => ({ label, values: amounts.map(toPnkNumber) }))}
+                series={series}
+                height={220}
+                unit="PNK"
+              />
+            </>
+          )}
+        </PanelBody>
+      </Panel>
+
+      {!loading && paid.length === 0 && missing.length === 0 && (
+        <Notice>
+          No rewards found for this address in Staking, Curate or Proof of Humanity. Rewards go to the wallet that
+          staked, submitted or claimed, so check any others you use.
+        </Notice>
+      )}
+
+      {paid.map((program) => (
+        <ProgramHistory key={program.program} program={program} />
+      ))}
+
+      <Lookup>
+        <h2>Look up another wallet</h2>
+        <WalletSearch />
+      </Lookup>
+    </>
+  );
+}
+
+export default function Wallet() {
+  const { address = "" } = useParams();
+  if (isAddress(address)) return <WalletProfile key={address.toLowerCase()} address={address.toLowerCase()} />;
+  return (
+    <>
+      <h1 style={{ marginBottom: 8, fontSize: 32 }}>That isn't a wallet address</h1>
+      <p style={{ marginBottom: 24 }}>An address is 0x followed by 40 characters. Paste one here to look it up.</p>
+      <WalletSearch autoFocus />
+    </>
+  );
+}

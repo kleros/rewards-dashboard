@@ -43,23 +43,33 @@ export async function fetchAllWithProgress<T extends FetchItem>(
   const startTime = Date.now();
   onProgress({ done: 0, total, current: "Starting...", startTime });
 
+  // Workers take the next file as soon as they are free, so one slow file never
+  // holds the others back. Results and errors keep the order of `items`.
+  const settled: ({ data: unknown } | { error: string } | undefined)[] = new Array(total);
+  let next = 0;
+  let done = 0;
+  async function worker() {
+    while (next < total) {
+      const index = next++;
+      const item = items[index];
+      try {
+        settled[index] = { data: await fetchJson(item.url, retries, timeoutMs) };
+      } catch (err) {
+        settled[index] = { error: err instanceof Error ? err.message : "unknown error" };
+      }
+      done++;
+      onProgress({ done, total, current: item.progressLabel, startTime });
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(FETCH_CONCURRENCY, total) }, worker));
+
   const results: { item: T; data: unknown }[] = [];
   const errors: string[] = [];
-
-  for (let i = 0; i < total; i += FETCH_CONCURRENCY) {
-    const batch = items.slice(i, i + FETCH_CONCURRENCY);
-    const settled = await Promise.allSettled(
-      batch.map(async (item) => {
-        onProgress({ done: Math.min(i, total), total, current: item.progressLabel, startTime });
-        return { item, data: await fetchJson(item.url, retries, timeoutMs) };
-      })
-    );
-    settled.forEach((result, j) => {
-      if (result.status === "fulfilled") results.push(result.value);
-      else errors.push(`${batch[j].progressLabel}: ${result.reason?.message ?? "unknown error"}`);
-    });
-    onProgress({ done: Math.min(i + FETCH_CONCURRENCY, total), total, current: "", startTime });
-  }
+  settled.forEach((outcome, index) => {
+    if (!outcome) return;
+    if ("data" in outcome) results.push({ item: items[index], data: outcome.data });
+    else errors.push(`${items[index].progressLabel}: ${outcome.error}`);
+  });
 
   return { results, errors };
 }

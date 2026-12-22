@@ -3,88 +3,110 @@ import styled from "styled-components";
 
 import { ProgressState } from "utils/fetchSnapshots";
 
-const Wrap = styled.div`
+import { Panel } from "./Panel";
+
+const Wrap = styled(Panel)<{ $compact: boolean }>`
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 20px;
-  gap: 20px;
+  justify-content: flex-end;
+  min-height: ${({ $compact }) => ($compact ? 0 : 180)}px;
+  padding: ${({ $compact }) => ($compact ? "20px 24px" : "28px")};
 `;
 
-const Title = styled.div`
-  font-size: 15px;
-  font-weight: 600;
-  color: ${({ theme }) => theme.accent};
-`;
-
-const BarArea = styled.div`
-  width: 400px;
-  max-width: 90%;
-`;
-
-const Meta = styled.div`
+const Row = styled.div`
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  font-size: 12px;
-  margin-bottom: 8px;
-  color: ${({ theme }) => theme.secondaryText};
+  gap: 4px 20px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: ${({ theme }) => theme.textSoft};
+  font-variant-numeric: tabular-nums;
+
+  b {
+    font-weight: 600;
+    color: ${({ theme }) => theme.text};
+  }
 `;
 
 const Track = styled.div`
   height: 6px;
-  background: ${({ theme }) => theme.lightGrey};
-  border-radius: 3px;
   overflow: hidden;
-`;
-
-const Fill = styled.div<{ $pct: number }>`
-  height: 100%;
-  width: ${({ $pct }) => $pct}%;
-  background: linear-gradient(90deg, ${({ theme }) => theme.primaryPurple}, ${({ theme }) => theme.secondaryPurple});
   border-radius: 3px;
-  transition: width 0.3s ease;
+  background: ${({ theme }) => theme.sunken};
+
+  > div {
+    height: 100%;
+    border-radius: 3px;
+    background: ${({ theme }) => theme.accent};
+    transition: width 0.25s ease;
+  }
 `;
 
-const Current = styled.div`
-  font-size: 11px;
-  color: ${({ theme }) => theme.secondaryText};
-  margin-top: 8px;
-  text-align: center;
+// One tile per file, filled as it arrives.
+const Tiles = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
+  gap: 4px;
+  margin-bottom: 28px;
+
+  i {
+    height: 26px;
+    border-radius: 5px;
+    background: ${({ theme }) => theme.sunken};
+    transition: background 0.4s ease;
+  }
+
+  i[data-done="true"] {
+    background: ${({ theme }) => theme.staking};
+  }
 `;
 
-export default function FetchProgress({ title, progress }: { title: string; progress: ProgressState }) {
-  // Re-render every second so the ETA keeps ticking between batches.
+const FEWEST_TILES = 12; // fewer than this say more as a bar alone
+
+interface FetchProgressProps {
+  title: string;
+  progress: ProgressState;
+  unit?: string; // what is being counted, e.g. "snapshots"
+  compact?: boolean;
+}
+
+export default function FetchProgress({ title, progress, unit = "", compact = false }: FetchProgressProps) {
+  // Re-render every second so the estimate keeps ticking between files.
   const [, setTick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setTick((t) => t + 1), 1000);
     return () => clearInterval(id);
   }, []);
 
-  const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
+  const { done, total, current, startTime } = progress;
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
-  let eta: string | null = null;
-  if (progress.done > 0 && progress.done < progress.total) {
-    const elapsed = (Date.now() - progress.startTime) / 1000;
-    const remaining = (elapsed / progress.done) * (progress.total - progress.done);
-    eta = remaining < 60 ? `${Math.ceil(remaining)}s` : `${Math.floor(remaining / 60)}m ${Math.ceil(remaining % 60)}s`;
+  let remaining = "";
+  if (done > 0 && done < total) {
+    const seconds = Math.ceil((((Date.now() - startTime) / 1000) * (total - done)) / done);
+    remaining = seconds < 60 ? `about ${seconds} s left` : `about ${Math.floor(seconds / 60)} min ${seconds % 60} s left`;
   }
 
   return (
-    <Wrap>
-      <Title>{title}</Title>
-      <BarArea>
-        <Meta>
-          <span>
-            {progress.done}/{progress.total}
-          </span>
-          <span>{eta ? `~${eta} remaining` : `${pct}%`}</span>
-        </Meta>
-        <Track>
-          <Fill $pct={pct} />
-        </Track>
-        {progress.current && <Current>{progress.current}</Current>}
-      </BarArea>
+    <Wrap $compact={compact}>
+      {!compact && total >= FEWEST_TILES && (
+        <Tiles aria-hidden="true">
+          {Array.from({ length: total }, (_, i) => (
+            <i key={i} data-done={i < done} />
+          ))}
+        </Tiles>
+      )}
+      <Row>
+        <b>{title}</b>
+        <span>
+          {unit && total > 0 ? `${done.toLocaleString()} of ${total.toLocaleString()} ${unit}` : current}
+          {remaining && `, ${remaining}`}
+        </span>
+      </Row>
+      <Track role="progressbar" aria-label={title} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div style={{ width: `${pct}%` }} />
+      </Track>
     </Wrap>
   );
 }

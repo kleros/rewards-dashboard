@@ -1,40 +1,40 @@
 import styled from "styled-components";
 
-import { PrimaryButton } from "components/Buttons";
+import { PrimaryButton } from "./Buttons";
+import { Panel } from "./Panel";
 
-const Wrap = styled.div`
+const Wrap = styled(Panel)`
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 20px;
-  gap: 14px;
-`;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 40px 28px;
 
-const Title = styled.div`
-  color: ${({ theme }) => theme.error};
-  font-weight: 600;
-  font-size: 16px;
-`;
+  h2 {
+    font-size: 20px;
+  }
 
-const Message = styled.div`
-  font-size: 13px;
-  color: ${({ theme }) => theme.secondaryText};
-  max-width: 560px;
-  text-align: center;
+  p {
+    max-width: 60ch;
+    color: ${({ theme }) => theme.textSoft};
+    overflow-wrap: anywhere;
+  }
 `;
 
 interface ErrorStateProps {
+  title?: string;
   message?: string;
   onRetry: () => void;
 }
 
-export default function ErrorState({ message, onRetry }: ErrorStateProps) {
+export default function ErrorState({ title = "The reward data didn't load", message, onRetry }: ErrorStateProps) {
   return (
-    <Wrap>
-      <Title>Failed to load data</Title>
-      {message && <Message>{message}</Message>}
-      <PrimaryButton onClick={onRetry}>Retry</PrimaryButton>
+    <Wrap role="alert">
+      <h2>{title}</h2>
+      {message && <p>{message}</p>}
+      <PrimaryButton type="button" onClick={onRetry}>
+        Try again
+      </PrimaryButton>
     </Wrap>
   );
 }

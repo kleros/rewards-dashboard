@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ThemeProvider } from "styled-components";
 
 import Layout from "components/Layout";
-import AgentAmbassadors from "pages/AgentAmbassadors";
-import CurateRewards from "pages/CurateRewards";
 import Home from "pages/Home";
-import PohRewards from "pages/PohRewards";
-import StakingRewards from "pages/StakingRewards";
 import { GlobalStyle } from "styles/global";
 import { darkTheme, lightTheme } from "styles/themes";
+
+const AgentAmbassadors = lazy(() => import("pages/AgentAmbassadors"));
+const CurateRewards = lazy(() => import("pages/CurateRewards"));
+const PohRewards = lazy(() => import("pages/PohRewards"));
+const StakingRewards = lazy(() => import("pages/StakingRewards"));
+const Wallet = lazy(() => import("pages/Wallet"));
 
 type ThemeName = "light" | "dark";
 
@@ -31,12 +33,16 @@ function MovedTo({ to }: { to: string }) {
 export default function App() {
   const [themeName, setThemeName] = useState<ThemeName>(initialTheme);
 
-  const toggleTheme = () =>
-    setThemeName((current) => {
-      const next = current === "light" ? "dark" : "light";
-      localStorage.setItem("theme", next);
-      return next;
-    });
+  // The theme's own styles take over from the background index.html painted.
+  useEffect(() => {
+    document.documentElement.style.removeProperty("background");
+  }, []);
+
+  const toggleTheme = () => {
+    const next = themeName === "light" ? "dark" : "light";
+    localStorage.setItem("theme", next);
+    setThemeName(next);
+  };
 
   return (
     <ThemeProvider theme={themeName === "dark" ? darkTheme : lightTheme}>
@@ -49,6 +55,7 @@ export default function App() {
             <Route path="curate" element={<CurateRewards />} />
             <Route path="poh" element={<PohRewards />} />
             <Route path="agent-ambassadors" element={<AgentAmbassadors />} />
+            <Route path="wallet/:address" element={<Wallet />} />
             <Route path="staking-rewards" element={<MovedTo to="/staking" />} />
             <Route path="curate-rewards" element={<MovedTo to="/curate" />} />
             <Route path="poh-rewards" element={<MovedTo to="/poh" />} />

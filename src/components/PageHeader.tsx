@@ -1,80 +1,81 @@
-import { ReactNode } from "react";
-import styled from "styled-components";
+import { ReactNode, useEffect } from "react";
+import styled, { useTheme } from "styled-components";
 
-const Wrap = styled.div`
+import { Program } from "consts/programs";
+import { NARROW } from "styles/global";
+
+import { Chip, Prose } from "./Panel";
+import Solid from "./Solid";
+
+const Wrap = styled.header`
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 20px;
+  align-items: flex-start;
+  gap: 24px;
+  margin-bottom: 28px;
+
+  > svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--program);
+  }
+
+  ${NARROW} {
+    flex-direction: column;
+    gap: 14px;
+  }
 `;
 
 const Titles = styled.div`
-  p {
-    margin: 0;
-    color: ${({ theme }) => theme.secondaryText};
-    font-size: 14px;
-    line-height: 1.65;
-    max-width: 680px;
-
-    strong {
-      color: ${({ theme }) => theme.primaryText};
-      font-weight: 600;
-    }
-  }
+  flex: 1;
+  min-width: 0;
 `;
 
 const TitleRow = styled.div`
   display: flex;
-  align-items: center;
-  gap: 14px;
   flex-wrap: wrap;
-  margin-bottom: 6px;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 10px;
 
   h1 {
-    margin: 0;
-    font-size: 25px;
-    letter-spacing: -0.02em;
+    font-size: 32px;
+  }
+
+  ${Chip} {
+    padding: 3px 10px;
+    font-size: 13px;
+    font-weight: 550;
+    white-space: normal;
   }
 `;
 
-const Since = styled.span`
-  font-size: 11.5px;
-  color: ${({ theme }) => theme.secondaryText};
-  border: 1px solid ${({ theme }) => theme.stroke};
-  border-radius: 999px;
-  padding: 5px 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-`;
-
-const Actions = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-`;
+export function useTitle(title: string) {
+  useEffect(() => {
+    document.title = title === "Kleros Rewards" ? title : `${title} · Kleros Rewards`;
+  }, [title]);
+}
 
 interface PageHeaderProps {
-  title: string;
+  program: Program;
   description: ReactNode;
-  // "Running 4 years 1 month · 49 monthly distributions" pill next to the title.
-  badge?: string;
+  badge?: string; // "Running 4 years 1 month · 49 monthly distributions"
   actions?: ReactNode;
 }
 
-export default function PageHeader({ title, description, badge, actions }: PageHeaderProps) {
+export default function PageHeader({ program, description, badge, actions }: PageHeaderProps) {
+  const theme = useTheme();
+  useTitle(program.title);
   return (
-    <Wrap>
+    <Wrap style={{ "--program": theme[program.id] } as React.CSSProperties}>
+      <Solid kind={program.solid} size={56} strokeWidth={1.5} spin secondsPerTurn={40} />
       <Titles>
         <TitleRow>
-          <h1>{title}</h1>
-          {badge && <Since>{badge}</Since>}
+          <h1>{program.title}</h1>
+          {badge && <Chip>{badge}</Chip>}
         </TitleRow>
-        <p>{description}</p>
+        <Prose style={{ maxWidth: "74ch" }}>{description}</Prose>
       </Titles>
-      {actions && <Actions>{actions}</Actions>}
+      {actions}
     </Wrap>
   );
 }

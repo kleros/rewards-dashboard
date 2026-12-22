@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-
 import stakeBonusIndex from "assets/poh-stake-bonus-index.json";
 import { fetchAllWithProgress, ProgressState } from "utils/fetchSnapshots";
 import { PohData, PohReward, RawClaim, aggregate, bonusRewards, claimReward, snapshotMonth } from "utils/pohRewards";
+import { createResource, LoadError, useResource } from "utils/resource";
 
 export type { PohData, PohKind, PohMonth, PohReward, PohWallet } from "utils/pohRewards";
 
@@ -129,46 +128,38 @@ async function fetchBonusRewards(): Promise<{ rewards: PohReward[]; snapshots: n
   }
 }
 
-export type PohPhase = "fetching" | "done" | "error";
+// Claims are read live, so read them again on a later visit to the page.
+const MAX_AGE_MS = 10 * 60 * 1000;
 
-export function usePohRewards() {
-  const [phase, setPhase] = useState<PohPhase>("fetching");
-  const [progress, setProgress] = useState<ProgressState>({ done: 0, total: 0, current: "", startTime: 0 });
-  const [errors, setErrors] = useState<string[]>([]);
-  const [data, setData] = useState<PohData | null>(null);
-
-  const run = useCallback(async () => {
-    setPhase("fetching");
-    setErrors([]);
+const resource = createResource<PohData>(
+  async (report) => {
     const startTime = Date.now();
-    setProgress({ done: 0, total: MAX_PAGE_SIZE, current: "Querying Proof of Humanity subgraph…", startTime });
+    let last: ProgressState = {
+      done: 0,
+      total: MAX_PAGE_SIZE,
+      current: "Querying Proof of Humanity subgraph…",
+      startTime,
+    };
+    const track = (progress: ProgressState) => {
+      last = progress;
+      report(progress);
+    };
+    track(last);
 
-    try {
-      const bonusFetch = fetchBonusRewards();
-      const claims = await fetchAllClaims(setProgress, startTime);
-      setProgress((last) => ({ ...last, current: "Stake bonus snapshots from IPFS…" }));
-      const bonus = await bonusFetch;
-      // Bonuses first: tables sort by total, and in a month's table a bonus
-      // ties with the claims around it, so the stable sort lists it first.
-      const aggregated = aggregate([...bonus.rewards, ...claims.map(claimReward)], bonus.snapshots);
+    const bonusFetch = fetchBonusRewards();
+    const claims = await fetchAllClaims(track, startTime);
+    track({ ...last, current: "Stake bonus snapshots from IPFS…" });
+    const bonus = await bonusFetch;
+    // Bonuses first: tables sort by total, and in a month's table a bonus
+    // ties with the claims around it, so the stable sort lists it first.
+    const data = aggregate([...bonus.rewards, ...claims.map(claimReward)], bonus.snapshots);
 
-      if (!aggregated.months.some((month) => month.claims > 0)) {
-        setErrors(["subgraph returned no reward claims"]);
-        setPhase("error");
-        return;
-      }
-      setErrors(bonus.errors);
-      setData(aggregated);
-      setPhase("done");
-    } catch (error) {
-      setErrors([message(error)]);
-      setPhase("error");
+    if (!data.months.some((month) => month.claims > 0)) {
+      throw new LoadError(["subgraph returned no reward claims"]);
     }
-  }, []);
+    return { data, errors: bonus.errors };
+  },
+  { maxAgeMs: MAX_AGE_MS }
+);
 
-  useEffect(() => {
-    run();
-  }, [run]);
-
-  return { phase, progress, errors, data, retry: run };
-}
+export const usePohRewards = () => useResource(resource);

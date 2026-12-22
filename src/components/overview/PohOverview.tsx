@@ -1,46 +1,15 @@
 import { useMemo } from "react";
 import { useTheme } from "styled-components";
 
-import MiniChart from "components/charts/MiniChart";
-import StackedColumnChart, { StackPoint } from "components/charts/StackedColumnChart";
+import TimelineChart, { TimelinePoint } from "components/charts/TimelineChart";
 import { fmtCompact, fmtWhole } from "components/charts/utils";
-import { PohData } from "hooks/usePohRewards";
+import { Facts, Pair, Panel, PanelBody, Prose } from "components/Panel";
 import { usePnkTotalSupply } from "hooks/usePnkTotalSupply";
-import { formatDuration, formatMonthLabel, formatPNK, formatPNKWhole, monthSpan, toPnkNumber } from "utils/format";
+import { PohData } from "hooks/usePohRewards";
+import { formatDuration, formatMonthLabel, formatPNKWhole, monthSpan, toPnkNumber } from "utils/format";
 import { countHumans, sumAmounts } from "utils/pohRewards";
 
-import {
-  ChartHead,
-  ChartTitle,
-  Eyebrow,
-  FigSub,
-  Hero,
-  HeroChart,
-  HeroFig,
-  HeroLatest,
-  HeroNote,
-  HeroNum,
-  Legend,
-  LegendKey,
-  SmallMultiples,
-  SmallMultiplesGrid,
-  Supply,
-  SupplyCaption,
-  SupplyContext,
-  SupplyFill,
-  SupplyTrack,
-  Swatch,
-  Tile,
-  TileDesc,
-  TileGrid,
-  TileUnit,
-  TileValue,
-  ToDate,
-  ToDateGrid,
-  ToDateItem,
-  ToDateLabel,
-  Unit,
-} from "./OverviewSections";
+import { MonthStrip, Overview, SupplyFact } from "./OverviewSections";
 
 interface MonthRow {
   label: string;
@@ -105,7 +74,13 @@ function usePohOverview(data: PohData) {
   }, [data, supplyWei]);
 }
 
-export function PohOverview({ data }: { data: PohData }) {
+interface PohOverviewProps {
+  data: PohData;
+  month?: string; // the open month, if one is
+  onSelect: (month: string) => void;
+}
+
+export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
   const theme = useTheme();
   const m = usePohOverview(data);
   if (m.ascending.length === 0) return null;
@@ -114,226 +89,149 @@ export function PohOverview({ data }: { data: PohData }) {
   const latest = m.ascending[m.ascending.length - 1];
   const hasBonus = m.bonuses > 0;
 
-  // With no stake bonus loaded the airdrop is the only series: the chart title
-  // names it, so no legend box.
-  const series = hasBonus
-    ? [
-        { name: "Airdrop claims", color: theme.seriesA },
-        { name: "Stake bonus", color: theme.seriesB },
-      ]
-    : [{ name: "Claims", color: theme.seriesA }];
-  const points: StackPoint[] = m.ascending.map((row) => ({
-    label: row.label,
-    values: hasBonus ? [row.airdrop, row.stakeBonus] : [row.airdrop],
-    tipNote:
-      `${row.claims.toLocaleString()} claims` +
-      (row.bonuses > 0 ? ` · ${row.bonuses.toLocaleString()} stake bonus${row.bonuses === 1 ? "" : "es"}` : ""),
-  }));
+  // With no stake bonus loaded the airdrop is the only series, and the chart
+  // title names it.
+  const timeline = {
+    title: "PNK rewarded per month",
+    series: hasBonus
+      ? [
+          { name: "Airdrop claims", color: theme.poh },
+          { name: "Stake bonus", color: theme.seriesB },
+        ]
+      : [{ name: "Airdrop claims", color: theme.poh }],
+    points: m.ascending.map(
+      (row): TimelinePoint => ({
+        label: row.label,
+        values: hasBonus ? [row.airdrop, row.stakeBonus] : [row.airdrop],
+        note:
+          `${row.claims.toLocaleString()} claims` +
+          (row.bonuses > 0 ? `, ${row.bonuses.toLocaleString()} bonus${row.bonuses === 1 ? "" : "es"}` : ""),
+      })
+    ),
+    onSelect,
+  };
+  if (month !== undefined) return <MonthStrip {...timeline} selected={month} />;
 
   return (
     <>
-      <Hero>
-        <HeroFig>
-          <Eyebrow>PNK distributed to date</Eyebrow>
-          <HeroNum>
-            {formatPNKWhole(m.totalWei)}
-            <Unit>PNK</Unit>
-          </HeroNum>
-          <HeroNote>
+      <Overview
+        {...timeline}
+        label="Paid to date"
+        wei={m.totalWei}
+        latest={
+          <>
+            {formatMonthLabel(latest.label)} rewarded <b>{latest.humans.toLocaleString()} humans</b> with{" "}
+            <b>{fmtWhole(latest.total)} PNK</b>.
+          </>
+        }
+        note={
+          <>
             Every registered human in Proof of Humanity v2 can claim{" "}
             <b>
-              once — {m.uniformAmount ? "a fixed" : "on average"} {formatPNKWhole(m.perClaimWei)} PNK
+              once: {m.uniformAmount ? "a fixed" : "on average"} {formatPNKWhole(m.perClaimWei)} PNK
             </b>
-            , paid on-chain on Gnosis the moment they claim.
+            , paid on Gnosis the moment they claim.
             {hasBonus && (
               <>
                 {" "}
                 Keeping at least 1,200 PNK staked in the Humanity court for six months earns{" "}
                 <b>
-                  the stake bonus, {m.uniformBonus ? "" : "on average "}
+                  {m.uniformBonus ? "" : "on average "}
                   {formatPNKWhole(m.perBonusWei)} PNK more
                 </b>
-                : {formatPNKWhole(m.bonusWei)} PNK to {m.bonusHumans.toLocaleString()} humans so far.
+                .
               </>
             )}{" "}
-            The chart follows verification, not a payroll: <b>each column is humans choosing to claim</b> that month
+            Each column is humans choosing to claim that month
             {hasBonus ? ", plus the stake bonuses whose six months ended in it" : ""}.
-          </HeroNote>
-          <HeroLatest>
-            Latest month · {formatMonthLabel(latest.label)}
-            <br />
-            <b>{fmtWhole(latest.total)}</b> PNK to <b>{latest.humans.toLocaleString()}</b> humans
-          </HeroLatest>
-        </HeroFig>
-        <HeroChart>
-          <ChartHead>
-            <ChartTitle>
-              PNK rewarded per month, {formatMonthLabel(first.label)} – {formatMonthLabel(latest.label)}
-            </ChartTitle>
-            {hasBonus && (
-              <Legend>
-                {series.map((s) => (
-                  <LegendKey key={s.name}>
-                    <Swatch $color={s.color} />
-                    {s.name}
-                  </LegendKey>
-                ))}
-              </Legend>
-            )}
-          </ChartHead>
-          <StackedColumnChart points={points} series={series} />
-        </HeroChart>
-      </Hero>
-
-      <TileGrid>
-        <Tile>
-          <TileValue>
-            {m.claims.toLocaleString()}
-            <TileUnit>humans</TileUnit>
-          </TileValue>
-          <TileDesc>
-            Verified humans who claimed since {formatMonthLabel(first.label)}. One claim per registered humanity, ever.
-          </TileDesc>
-        </Tile>
-        <Tile>
-          <TileValue>
-            {formatPNKWhole(m.perClaimWei)}
-            <TileUnit>PNK / claim{m.uniformAmount ? "" : " (avg)"}</TileUnit>
-          </TileValue>
-          <TileDesc>
-            {m.uniformAmount
-              ? "The fixed airdrop each verified human receives — the same amount whether they claim first or last."
-              : "Average airdrop received per verified human across all claims to date."}
-          </TileDesc>
-        </Tile>
-        {hasBonus && m.firstPaidMonth !== null ? (
-          <Tile>
-            <TileValue>
-              {m.bonuses.toLocaleString()}
-              <TileUnit>stake bonuses</TileUnit>
-            </TileValue>
-            <TileDesc>
-              {formatPNKWhole(m.perBonusWei)} PNK more{m.uniformBonus ? " each" : " on average"}, paid since{" "}
-              {formatMonthLabel(m.firstPaidMonth)} to humans who kept at least 1,200 PNK staked in the Humanity court
-              for six months after claiming.
-            </TileDesc>
-          </Tile>
-        ) : (
-          <Tile>
-            <TileValue>
-              {latest.claims.toLocaleString()}
-              <TileUnit>claims in {formatMonthLabel(latest.label)}</TileUnit>
-            </TileValue>
-            <TileDesc>Humans who claimed in the latest month, read live from the PoH v2 subgraph.</TileDesc>
-          </Tile>
-        )}
-      </TileGrid>
-
-      <SmallMultiples>
-        <h3>
-          {m.claims.toLocaleString()} humans in {m.months} month{m.months === 1 ? "" : "s"}. One claim each.
-        </h3>
-        <p>
-          The two charts share the same timeline. Claims arrive as humans verify — <b>the airdrop rewards personhood,
-          not activity</b> — and the running total only ever goes up.
-          {hasBonus && <> The stake bonus follows each claim by at least six months.</>}
-        </p>
-        <SmallMultiplesGrid>
-          <figure>
-            <figcaption>Humans claiming each month</figcaption>
-            <FigSub>
-              {first.claims.toLocaleString()} in {formatMonthLabel(first.label)} · {latest.claims.toLocaleString()} in{" "}
-              {formatMonthLabel(latest.label)}
-            </FigSub>
-            <MiniChart
-              points={m.ascending.map((row) => ({ label: row.label, value: row.claims }))}
-              kind="column"
-              color={theme.seriesA}
-              name="Claims"
-            />
-          </figure>
-          <figure>
-            <figcaption>Cumulative PNK distributed</figcaption>
-            <FigSub>
-              {fmtWhole(first.cumulative)} after {formatMonthLabel(first.label)} · {fmtWhole(latest.cumulative)} after{" "}
-              {formatMonthLabel(latest.label)}
-            </FigSub>
-            <MiniChart
-              points={m.ascending.map((row) => ({ label: row.label, value: row.cumulative }))}
-              kind="line"
-              color={theme.seriesA}
-              name="Cumulative PNK"
-              format={fmtCompact}
-            />
-          </figure>
-        </SmallMultiplesGrid>
-      </SmallMultiples>
-    </>
-  );
-}
-
-export function PohToDate({ data }: { data: PohData }) {
-  const m = usePohOverview(data);
-  if (m.ascending.length === 0) return null;
-  const first = m.ascending[0];
-
-  return (
-    <ToDate>
-      <ToDateLabel>Program to date</ToDateLabel>
-      <ToDateGrid>
-        <ToDateItem>
-          <div className="n">{formatPNKWhole(m.totalWei)}</div>
-          <div className="t">
-            PNK distributed
-            <br />
-            in total
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{m.months}</div>
-          <div className="t">
-            months of payments
-            <br />
-            since {formatMonthLabel(first.label)}
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{m.humans.toLocaleString()}</div>
-          <div className="t">
-            humans
-            <br />
-            rewarded
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{formatPNK(m.perClaimWei)}</div>
-          <div className="t">
-            PNK per claim
-            <br />
-            {m.uniformAmount ? "fixed for everyone" : "on average"}
-          </div>
-        </ToDateItem>
-        {m.firstPaidMonth !== null && (
-          <ToDateItem>
-            <div className="n">{m.bonuses.toLocaleString()}</div>
-            <div className="t">
-              stake bonuses paid
-              <br />
-              since {formatMonthLabel(m.firstPaidMonth)}
+          </>
+        }
+        facts={
+          <Facts>
+            <div>
+              <dt>Humans who claimed</dt>
+              <dd>{m.claims.toLocaleString()}</dd>
+              <dd>Since {formatMonthLabel(first.label)}. One claim per registered human, ever.</dd>
             </div>
-          </ToDateItem>
-        )}
-        <Supply>
-          <SupplyContext>
-            The all-time total is <b>about {m.supplyPct}% of PNK total supply</b>
-            {m.duration !== null && <>, spread over {m.duration}</>}.
-          </SupplyContext>
-          <SupplyTrack>
-            <SupplyFill $pct={m.supplyPct} />
-          </SupplyTrack>
-          <SupplyCaption>{m.supplyPct}% of {formatPNKWhole(m.supplyWei)} PNK total supply</SupplyCaption>
-        </Supply>
-      </ToDateGrid>
-    </ToDate>
+            <div>
+              <dt>{m.uniformAmount ? "Paid for every claim" : "Average per claim"}</dt>
+              <dd>
+                {formatPNKWhole(m.perClaimWei)}
+                <small>PNK</small>
+              </dd>
+              <dd>
+                {m.uniformAmount
+                  ? "The same amount whether someone claims first or last."
+                  : "Across all claims to date."}
+              </dd>
+            </div>
+            {hasBonus && m.firstPaidMonth !== null && (
+              <div>
+                <dt>Stake bonuses paid</dt>
+                <dd>{m.bonuses.toLocaleString()}</dd>
+                <dd>
+                  {formatPNKWhole(m.bonusWei)} PNK to {m.bonusHumans.toLocaleString()} humans, since{" "}
+                  {formatMonthLabel(m.firstPaidMonth)}.
+                </dd>
+              </div>
+            )}
+            <SupplyFact supplyPct={m.supplyPct} supplyWei={m.supplyWei} duration={m.duration} color={theme.poh} />
+          </Facts>
+        }
+      />
+
+      <Panel>
+        <PanelBody>
+          <h2 style={{ fontSize: 20, marginBottom: 8 }}>
+            {m.claims.toLocaleString()} humans in {m.months} month{m.months === 1 ? "" : "s"}. One claim each.
+          </h2>
+          <Prose>
+            Claims arrive as humans verify, so <b>the airdrop rewards personhood, not activity</b>.
+            {hasBonus && <> The stake bonus follows each claim by at least six months.</>}
+          </Prose>
+          <Pair>
+            <figure>
+              <figcaption>
+                Humans claiming each month
+                <span>
+                  {first.claims.toLocaleString()} in {formatMonthLabel(first.label)}, {latest.claims.toLocaleString()} in{" "}
+                  {formatMonthLabel(latest.label)}
+                </span>
+              </figcaption>
+              <TimelineChart
+                name="Humans claiming"
+                points={m.ascending.map((row) => ({ label: row.label, values: [row.claims] }))}
+                series={[{ name: "Claims", color: theme.poh }]}
+                height={170}
+                onSelect={onSelect}
+                labelLast
+              />
+            </figure>
+            <figure>
+              <figcaption>
+                Running total of PNK paid
+                <span>
+                  {fmtWhole(first.cumulative)} after {formatMonthLabel(first.label)}, {fmtWhole(latest.cumulative)} after{" "}
+                  {formatMonthLabel(latest.label)}
+                </span>
+              </figcaption>
+              <TimelineChart
+                name="Running total of PNK paid"
+                kind="line"
+                points={m.ascending.map((row) => ({
+                  label: row.label,
+                  values: [row.cumulative],
+                }))}
+                series={[{ name: "Paid so far", color: theme.poh }]}
+                height={170}
+                format={fmtCompact}
+                onSelect={onSelect}
+                labelLast
+              />
+            </figure>
+          </Pair>
+        </PanelBody>
+      </Panel>
+    </>
   );
 }

@@ -1,46 +1,14 @@
 import { useMemo } from "react";
 import { useTheme } from "styled-components";
 
-import MiniChart from "components/charts/MiniChart";
-import StackedColumnChart, { StackPoint } from "components/charts/StackedColumnChart";
+import TimelineChart, { TimelinePoint } from "components/charts/TimelineChart";
 import { fmtWhole } from "components/charts/utils";
+import { Chip, Facts, Pair, Panel, PanelBody, Prose } from "components/Panel";
 import { usePnkTotalSupply } from "hooks/usePnkTotalSupply";
 import { StakingData } from "hooks/useStakingRewards";
-import { formatDuration, formatMonthLabel, formatPNKWhole, monthSpan, monthsInLabel, toPnkNumber } from "utils/format";
+import { formatDuration, formatMonthLabel, monthSpan, monthsInLabel, toPnkNumber } from "utils/format";
 
-import {
-  ChartHead,
-  ChartTitle,
-  Chip,
-  Eyebrow,
-  FigSub,
-  Hero,
-  HeroChart,
-  HeroFig,
-  HeroLatest,
-  HeroNote,
-  HeroNum,
-  Legend,
-  LegendKey,
-  SmallMultiples,
-  SmallMultiplesGrid,
-  Supply,
-  SupplyCaption,
-  SupplyContext,
-  SupplyFill,
-  SupplyTrack,
-  Swatch,
-  Tile,
-  TileDesc,
-  TileGrid,
-  TileUnit,
-  TileValue,
-  ToDate,
-  ToDateGrid,
-  ToDateItem,
-  ToDateLabel,
-  Unit,
-} from "./OverviewSections";
+import { MonthStrip, Overview, SupplyFact } from "./OverviewSections";
 
 interface MonthRow {
   label: string;
@@ -60,7 +28,7 @@ const mult = (value: number): string => {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 };
 
-function useStakingOverview(data: StakingData) {
+export function useStakingOverview(data: StakingData) {
   const supplyWei = usePnkTotalSupply();
   return useMemo(() => {
     const ascending: MonthRow[] = [...data.months].reverse().map((label) => {
@@ -134,7 +102,13 @@ function useStakingOverview(data: StakingData) {
   }, [data, supplyWei]);
 }
 
-export function StakingOverview({ data }: { data: StakingData }) {
+interface StakingOverviewProps {
+  data: StakingData;
+  month?: string; // the open month, if one is
+  onSelect: (month: string) => void;
+}
+
+export function StakingOverview({ data, month, onSelect }: StakingOverviewProps) {
   const theme = useTheme();
   const m = useStakingOverview(data);
   if (m.ascending.length === 0) return null;
@@ -143,26 +117,37 @@ export function StakingOverview({ data }: { data: StakingData }) {
   const latest = m.ascending[m.ascending.length - 1];
   const firstYear = first.label.slice(0, 4);
 
-  const series = [
-    { name: "Mainnet", color: theme.seriesA },
-    { name: "Gnosis", color: theme.seriesB },
-  ];
-  const points: StackPoint[] = m.ascending.map((row) => ({
-    label: row.label,
-    values: [row.mainnet, row.gnosis],
-    tipNote: `${row.jurors.toLocaleString()} jurors`,
-  }));
+  const timeline = {
+    title: "PNK paid per month",
+    series: [
+      { name: "Mainnet", color: theme.staking },
+      { name: "Gnosis", color: theme.seriesB },
+    ],
+    points: m.ascending.map(
+      (row): TimelinePoint => ({
+        label: row.label,
+        values: [row.mainnet, row.gnosis],
+        note: `${row.jurors.toLocaleString()} jurors`,
+      })
+    ),
+    onSelect,
+  };
+  if (month !== undefined) return <MonthStrip {...timeline} selected={month} />;
 
   return (
     <>
-      <Hero>
-        <HeroFig>
-          <Eyebrow>Average paid per month</Eyebrow>
-          <HeroNum>
-            {formatPNKWhole(m.totalWei / BigInt(m.monthsCovered))}
-            <Unit>PNK</Unit>
-          </HeroNum>
-          <HeroNote>
+      <Overview
+        {...timeline}
+        label="Average paid per month"
+        wei={m.totalWei / BigInt(m.monthsCovered)}
+        latest={
+          <>
+            {formatMonthLabel(latest.label)} paid <b>{fmtWhole(latest.total)} PNK</b> to{" "}
+            <b>{latest.jurors.toLocaleString()} jurors</b>.
+          </>
+        }
+        note={
+          <>
             That reaches about <b>{m.typicalJurors === null ? "—" : fmtWhole(m.typicalJurors)} staking jurors</b> in a
             typical month, split in proportion to each juror's stake.
             {m.gnosisShareLast12 !== null && (
@@ -171,170 +156,102 @@ export function StakingOverview({ data }: { data: StakingData }) {
                 Over the last 12 months, <b>{m.gnosisShareLast12}% was paid on Gnosis</b> and the rest on Mainnet.
               </>
             )}
-          </HeroNote>
-          <HeroLatest>
-            Latest month · {formatMonthLabel(latest.label)}
-            <br />
-            <b>{fmtWhole(latest.total)}</b> PNK to <b>{latest.jurors.toLocaleString()}</b> jurors
-          </HeroLatest>
-        </HeroFig>
-        <HeroChart>
-          <ChartHead>
-            <ChartTitle>
-              Monthly payout, {formatMonthLabel(first.label)} – {formatMonthLabel(latest.label)}
-            </ChartTitle>
-            <Legend>
-              {series.map((s) => (
-                <LegendKey key={s.name}>
-                  <Swatch $color={s.color} />
-                  {s.name}
-                </LegendKey>
-              ))}
-            </Legend>
-          </ChartHead>
-          <StackedColumnChart points={points} series={series} />
-        </HeroChart>
-      </Hero>
-
-      <TileGrid>
-        <Tile>
-          <TileValue>
-            {m.jurors.toLocaleString()}
-            <TileUnit>jurors</TileUnit>
-          </TileValue>
-          <TileDesc>
-            Distinct juror addresses paid since {formatMonthLabel(first.label)}
-            {m.chains.length > 0 && <> on {m.chains.join(" & ")}</>}. Staking is open to anyone holding PNK.
-          </TileDesc>
-        </Tile>
-        <Tile>
-          <TileValue>
-            {m.avgPerJurorLast12 === null ? "—" : fmtWhole(m.avgPerJurorLast12)}
-            <TileUnit>PNK / juror</TileUnit>
-          </TileValue>
-          <TileDesc>
-            Average monthly reward per staking juror over the last 12 months{" "}
-            {m.perJurorDivision !== null && (
-              <Chip>
-                {m.perJurorDivision >= 1 ? "↓" : "↑"} {mult(m.perJurorDivision >= 1 ? m.perJurorDivision : 1 / m.perJurorDivision)}×
-                vs {firstYear}
-              </Chip>
-            )}
-          </TileDesc>
-        </Tile>
-        <Tile>
-          <TileValue>
-            {m.gnosisShareLast12 === null ? "—" : `${m.gnosisShareLast12}%`}
-            <TileUnit>on Gnosis</TileUnit>
-          </TileValue>
-          <TileDesc>
-            Share of the last 12 months of rewards paid on Gnosis, where staking costs a fraction of Mainnet gas.
-          </TileDesc>
-        </Tile>
-      </TileGrid>
-
-      <SmallMultiples>
-        <h3>
-          {m.jurorsMultiple !== null && m.perJurorDivision !== null
-            ? `Jurors ${m.jurorsMultiple >= 1 ? "up" : "down"} ${mult(m.jurorsMultiple >= 1 ? m.jurorsMultiple : 1 / m.jurorsMultiple)}×. ` +
-              `Reward per juror ${m.perJurorDivision >= 1 ? "down" : "up"} ${mult(m.perJurorDivision >= 1 ? m.perJurorDivision : 1 / m.perJurorDivision)}×.`
-            : "Who the budget reaches, month by month."}
-        </h3>
-        <p>
-          The two charts share the same timeline. Each month's budget is split between every staked juror in
-          proportion to their stake — <b>the reward per juror follows both the budget and how many jurors share it</b>.
-        </p>
-        <SmallMultiplesGrid>
-          <figure>
-            <figcaption>Jurors rewarded each month</figcaption>
-            <FigSub>
-              {first.jurors.toLocaleString()} in {formatMonthLabel(first.label)} · {latest.jurors.toLocaleString()} in{" "}
-              {formatMonthLabel(latest.label)}
-            </FigSub>
-            <MiniChart
-              points={m.ascending.map((row) => ({ label: row.label, value: row.jurors }))}
-              kind="column"
-              color={theme.seriesA}
-              name="Jurors"
+          </>
+        }
+        facts={
+          <Facts>
+            <SupplyFact
+              totalWei={m.totalWei}
+              supplyPct={m.supplyPct}
+              supplyWei={m.supplyWei}
+              duration={m.duration}
+              color={theme.staking}
             />
-          </figure>
-          <figure>
-            <figcaption>Average PNK per juror, per month</figcaption>
-            <FigSub>
-              {first.perJuror === null ? "—" : fmtWhole(first.perJuror)} in {formatMonthLabel(first.label)} ·{" "}
-              {latest.perJuror === null ? "—" : fmtWhole(latest.perJuror)} in {formatMonthLabel(latest.label)}
-            </FigSub>
-            <MiniChart
-              points={m.ascending.map((row) => ({
-                label: row.label,
-                value: row.perJuror,
-                // Multi-month buckets plot their monthly average — say so.
-                display:
-                  row.perJuror !== null && row.monthCount > 1 ? `${fmtWhole(row.perJuror)} (monthly avg)` : undefined,
-              }))}
-              kind="line"
-              color={theme.seriesA}
-              name="PNK / juror"
-            />
-          </figure>
-        </SmallMultiplesGrid>
-      </SmallMultiples>
+            <div>
+              <dt>Jurors paid</dt>
+              <dd>{m.jurors.toLocaleString()}</dd>
+              <dd>
+                Distinct addresses since {formatMonthLabel(first.label)}
+                {m.chains.length > 0 && <>, on {m.chains.join(" and ")}</>}.
+              </dd>
+            </div>
+            <div>
+              <dt>Average per juror, per month</dt>
+              <dd>
+                {m.avgPerJurorLast12 === null ? "—" : fmtWhole(m.avgPerJurorLast12)}
+                <small>PNK</small>
+              </dd>
+              <dd>
+                Over the last 12 months{" "}
+                {m.perJurorDivision !== null && (
+                  <Chip>
+                    {m.perJurorDivision >= 1 ? "↓" : "↑"}{" "}
+                    {mult(m.perJurorDivision >= 1 ? m.perJurorDivision : 1 / m.perJurorDivision)}× vs {firstYear}
+                  </Chip>
+                )}
+              </dd>
+            </div>
+          </Facts>
+        }
+      />
+
+      <Panel>
+        <PanelBody>
+          <h2 style={{ fontSize: 20, marginBottom: 8 }}>
+            {m.jurorsMultiple !== null && m.perJurorDivision !== null
+              ? `Jurors ${m.jurorsMultiple >= 1 ? "up" : "down"} ${mult(m.jurorsMultiple >= 1 ? m.jurorsMultiple : 1 / m.jurorsMultiple)}×. ` +
+                `Reward per juror ${m.perJurorDivision >= 1 ? "down" : "up"} ${mult(m.perJurorDivision >= 1 ? m.perJurorDivision : 1 / m.perJurorDivision)}×.`
+              : "Who the budget reaches, month by month"}
+          </h2>
+          <Prose>
+            {m.jurorsMultiple !== null && <>First 12 distributions against the last 12. </>}
+            Each month's budget is split between every staked juror, so{" "}
+            <b>the reward per juror follows both the budget and how many jurors share it</b>.
+          </Prose>
+          <Pair>
+            <figure>
+              <figcaption>
+                Jurors rewarded each month
+                <span>
+                  {first.jurors.toLocaleString()} in {formatMonthLabel(first.label)}, {latest.jurors.toLocaleString()} in{" "}
+                  {formatMonthLabel(latest.label)}
+                </span>
+              </figcaption>
+              <TimelineChart
+                name="Jurors rewarded"
+                points={m.ascending.map((row) => ({ label: row.label, values: [row.jurors] }))}
+                series={[{ name: "Jurors", color: theme.staking }]}
+                height={170}
+                onSelect={onSelect}
+                labelLast
+              />
+            </figure>
+            <figure>
+              <figcaption>
+                Average PNK per juror, per month
+                <span>
+                  {first.perJuror === null ? "—" : fmtWhole(first.perJuror)} in {formatMonthLabel(first.label)},{" "}
+                  {latest.perJuror === null ? "—" : fmtWhole(latest.perJuror)} in {formatMonthLabel(latest.label)}
+                </span>
+              </figcaption>
+              <TimelineChart
+                name="Average PNK per juror"
+                kind="line"
+                points={m.ascending.map((row) => ({
+                  label: row.label,
+                  values: [row.perJuror],
+                  // Multi-month buckets plot their monthly average, so say so.
+                  note: row.monthCount > 1 ? "monthly average" : undefined,
+                }))}
+                series={[{ name: "PNK per juror", color: theme.staking }]}
+                height={170}
+                onSelect={onSelect}
+                labelLast
+              />
+            </figure>
+          </Pair>
+        </PanelBody>
+      </Panel>
     </>
-  );
-}
-
-export function StakingToDate({ data }: { data: StakingData }) {
-  const m = useStakingOverview(data);
-  if (m.ascending.length === 0) return null;
-  const first = m.ascending[0];
-
-  return (
-    <ToDate>
-      <ToDateLabel>Program to date</ToDateLabel>
-      <ToDateGrid>
-        <ToDateItem>
-          <div className="n">{formatPNKWhole(m.totalWei)}</div>
-          <div className="t">
-            PNK distributed
-            <br />
-            in total
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{m.months}</div>
-          <div className="t">
-            monthly distributions
-            <br />
-            since {formatMonthLabel(first.label)}
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{m.jurors.toLocaleString()}</div>
-          <div className="t">
-            jurors
-            <br />
-            paid
-          </div>
-        </ToDateItem>
-        <ToDateItem>
-          <div className="n">{m.chains.length}</div>
-          <div className="t">
-            chain{m.chains.length === 1 ? "" : "s"}
-            <br />
-            {m.chains.join(" & ")}
-          </div>
-        </ToDateItem>
-        <Supply>
-          <SupplyContext>
-            The all-time total is <b>about {m.supplyPct}% of PNK total supply</b>
-            {m.duration !== null && <>, spread over {m.duration}</>}.
-          </SupplyContext>
-          <SupplyTrack>
-            <SupplyFill $pct={m.supplyPct} />
-          </SupplyTrack>
-          <SupplyCaption>{m.supplyPct}% of {formatPNKWhole(m.supplyWei)} PNK total supply</SupplyCaption>
-        </Supply>
-      </ToDateGrid>
-    </ToDate>
   );
 }

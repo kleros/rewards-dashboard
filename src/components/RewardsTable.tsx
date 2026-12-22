@@ -1,9 +1,16 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { MouseEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import styled from "styled-components";
 
 import { PAGE_SIZE } from "consts/index";
-import { formatPNK } from "utils/format";
-import { CellValue, Row, layoutSpans, sortRows } from "utils/table";
+import { useMediaQuery } from "hooks/useMediaQuery";
+import { HEADER_HEIGHT, NARROW, NARROW_QUERY, TABLE_SCROLLS } from "styles/global";
+import { CellValue, Row, layoutSpans, matchesSearch, sortRows, totalSecond } from "utils/table";
+
+import Amount from "./Amount";
+import { IconButton } from "./Buttons";
+import { ChevronLeft, ChevronRight, SearchIcon } from "./Icons";
+import { Muted } from "./Panel";
 
 export type { CellValue, Row };
 
@@ -12,6 +19,8 @@ export interface Column {
   label: string;
   align?: "left" | "right";
   render?: (row: Row) => ReactNode;
+  // Drawn after the first column's content, outside its link (a copy button).
+  extra?: (row: Row) => ReactNode;
   // How many columns this column's cell covers in a row (default 1): the
   // columns it covers draw no cell of their own in that row.
   span?: (row: Row) => number;
@@ -24,215 +33,300 @@ const Controls = styled.div`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 10px 16px;
+  margin-bottom: 14px;
 `;
 
-const SearchInput = styled.input`
-  flex: 1 1 300px;
+export const SearchField = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 260px;
   max-width: 380px;
-  padding: 10px 14px;
+  height: 40px;
+  padding: 0 12px;
   border-radius: 10px;
-  border: 1px solid ${({ theme }) => theme.stroke};
-  background: ${({ theme }) => theme.whiteBackground};
-  color: ${({ theme }) => theme.primaryText};
-  font-family: inherit;
-  font-size: 14px;
-  outline: none;
+  color: ${({ theme }) => theme.textFaint};
+  background: ${({ theme }) => theme.surface};
+  border: 1px solid ${({ theme }) => theme.lineStrong};
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 
-  &:hover {
-    border-color: ${({ theme }) => theme.strokeHover};
-  }
-
-  &:focus {
+  &:focus-within {
     border-color: ${({ theme }) => theme.accent};
     box-shadow: 0 0 0 3px ${({ theme }) => theme.accent}26;
   }
-`;
 
-const Count = styled.span`
-  font-size: 12px;
-  color: ${({ theme }) => theme.secondaryText};
-  white-space: nowrap;
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    outline: none;
+    background: none;
+    font-size: 14px;
+    color: ${({ theme }) => theme.text};
+
+    &::placeholder {
+      color: ${({ theme }) => theme.textFaint};
+      opacity: 1;
+    }
+  }
+
+  ${NARROW} {
+    max-width: none;
+
+    input {
+      font-size: 16px;
+    }
+  }
 `;
 
 const Card = styled.div`
-  background: ${({ theme }) => theme.whiteBackground};
-  border: 1px solid ${({ theme }) => theme.stroke};
-  border-radius: 12px;
-  overflow: hidden;
+  border-radius: 14px;
+  background: ${({ theme }) => theme.surface};
+  border: 1px solid ${({ theme }) => theme.line};
+  box-shadow: ${({ theme }) => theme.shadow};
 `;
 
+// Wide screens let the page scroll so the header row can stick under the app
+// bar; narrower ones scroll the table sideways and keep its first column in place.
 const Scroll = styled.div`
-  overflow-x: auto;
+  ${TABLE_SCROLLS} {
+    overflow-x: auto;
+    border-radius: 13px;
+  }
 `;
 
 const Table = styled.table`
   width: 100%;
-  border-collapse: collapse;
-  min-width: 560px;
-  font-size: 13px;
-`;
-
-const Th = styled.th<{ $align: "left" | "right" }>`
-  text-align: ${({ $align }) => $align};
-  padding: 11px 16px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: ${({ theme }) => theme.secondaryText};
-  background: ${({ theme }) => (theme.name === "dark" ? theme.mediumPurple : theme.lightPurple)};
-  border-bottom: 1px solid ${({ theme }) => theme.stroke};
-  cursor: pointer;
-  user-select: none;
-  white-space: nowrap;
-  transition: color 0.15s ease;
-
-  &:hover {
-    color: ${({ theme }) => theme.primaryText};
-  }
-`;
-
-const Td = styled.td<{ $align: "left" | "right"; $zero?: boolean }>`
-  text-align: ${({ $align }) => $align};
-  padding: 9px 16px;
-  border-bottom: 1px solid ${({ theme }) => theme.stroke};
-  white-space: nowrap;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
-  color: ${({ theme, $zero }) => ($zero ? theme.secondaryText : theme.primaryText)};
-`;
 
-const Tr = styled.tr<{ $clickable: boolean }>`
-  cursor: ${({ $clickable }) => ($clickable ? "pointer" : "default")};
+  th, td {
+    padding: 0 16px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  th[data-align="right"], td[data-align="right"] {
+    text-align: right;
+  }
+
+  th {
+    height: 44px;
+    font-size: 13px;
+    font-weight: 550;
+    color: ${({ theme }) => theme.textFaint};
+    background: ${({ theme }) => theme.surface};
+    border-bottom: 1px solid ${({ theme }) => theme.line};
+  }
+
+  thead th {
+    position: sticky;
+    top: ${HEADER_HEIGHT}px;
+    z-index: 2;
+  }
+
+  tr > :first-child { padding-left: 20px; }
+  tr > :last-child { padding-right: 20px; }
+
+  thead th:first-child { border-top-left-radius: 13px; }
+  thead th:last-child { border-top-right-radius: 13px; }
 
   td {
-    transition: background 0.12s ease;
+    height: 44px;
+    border-bottom: 1px solid ${({ theme }) => theme.line};
+    transition: background 0.1s ease;
   }
 
-  &:last-child td {
+  tbody tr:last-child td {
     border-bottom: none;
   }
 
-  &:hover td {
-    background: ${({ theme }) => theme.hoverBackground};
+  tbody tr[data-href] {
+    cursor: pointer;
   }
 
-  ${({ $clickable, theme }) =>
-    $clickable &&
-    `
-  &:active td {
-    background: ${theme.activeBackground};
+  tbody tr:hover td {
+    background: ${({ theme }) => theme.hover};
   }
-  `}
-`;
 
-export const Mono = styled.span`
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-`;
+  tbody:last-child tr:last-child td:first-child { border-bottom-left-radius: 13px; }
+  tbody:last-child tr:last-child td:last-child { border-bottom-right-radius: 13px; }
 
-const FootTd = styled.td<{ $align: "left" | "right" }>`
-  text-align: ${({ $align }) => $align};
-  padding: 11px 16px;
-  border-top: 1px solid ${({ theme }) => theme.stroke};
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  color: ${({ theme }) => theme.primaryText};
-  background: ${({ theme }) => (theme.name === "dark" ? theme.mediumPurple : theme.lightPurple)};
+  tfoot td {
+    height: 50px;
+    font-weight: 650;
+    border-top: 1px solid ${({ theme }) => theme.lineStrong};
+    border-bottom: none;
 
-  &:first-child {
-    color: ${({ theme }) => theme.secondaryText};
-    font-weight: 600;
-    text-transform: uppercase;
-    font-size: 10.5px;
-    letter-spacing: 0.06em;
+    &:first-child {
+      font-weight: 550;
+      color: ${({ theme }) => theme.textSoft};
+    }
+  }
+
+  ${NARROW} {
+    th, td {
+      padding: 0 14px;
+    }
+
+    tr > :first-child { padding-left: 14px; }
+    tr > :last-child { padding-right: 14px; }
+  }
+
+  ${TABLE_SCROLLS} {
+    thead th {
+      top: 0;
+    }
+
+    tr > :first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      background: ${({ theme }) => theme.surface};
+      box-shadow: 1px 0 0 ${({ theme }) => theme.line};
+    }
+
+    tbody tr:hover > :first-child {
+      background: ${({ theme }) => theme.hover};
+    }
   }
 `;
 
-const LegendSlot = styled.div`
-  margin-left: auto;
-`;
-
-const Empty = styled.div`
-  padding: 32px 16px;
-  text-align: center;
-  color: ${({ theme }) => theme.secondaryText};
-`;
-
-const Pager = styled.div`
-  display: flex;
-  justify-content: space-between;
+const SortButton = styled.button`
+  display: inline-flex;
   align-items: center;
-  padding: 10px 16px;
-  border-top: 1px solid ${({ theme }) => theme.stroke};
-  font-size: 12px;
-  color: ${({ theme }) => theme.secondaryText};
+  gap: 4px;
+  height: 100%;
+  border: none;
+  background: none;
+  font-weight: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  /* The arrow goes on the inside, so the label lines up with its numbers. */
+  th[data-align="right"] & {
+    flex-direction: row-reverse;
+  }
+
+  &:hover, &[data-active="true"] {
+    color: ${({ theme }) => theme.text};
+  }
+
+  svg {
+    opacity: 0;
+    transition: opacity 0.12s ease;
+  }
+
+  &:hover svg {
+    opacity: 0.5;
+  }
+
+  &[data-active="true"] svg {
+    opacity: 1;
+  }
 `;
 
-const PagerButtons = styled.div`
-  display: flex;
+const RowLink = styled(Link)`
+  font-weight: 550;
+  color: ${({ theme }) => theme.text};
+
+  tr:hover & {
+    color: ${({ theme }) => theme.accent};
+    text-decoration: none;
+  }
+`;
+
+const FirstCell = styled.span`
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 `;
 
-const PageButton = styled.button`
-  padding: 4px 11px;
-  font-size: 12px;
-  border-radius: 8px;
-  border: 1px solid ${({ theme }) => theme.stroke};
-  background: ${({ theme }) => theme.whiteBackground};
-  color: ${({ theme }) => theme.primaryText};
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease;
+const Empty = styled.div`
+  padding: 44px 20px;
+  text-align: center;
+  white-space: normal;
+  color: ${({ theme }) => theme.textSoft};
+`;
 
-  &:hover:not(:disabled) {
-    border-color: ${({ theme }) => theme.accent};
-    background: ${({ theme }) => theme.hoverBackground};
+const Pager = styled.nav`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px 10px 20px;
+  border-top: 1px solid ${({ theme }) => theme.line};
+  font-size: 13px;
+  color: ${({ theme }) => theme.textSoft};
+  font-variant-numeric: tabular-nums;
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
 
-  &:active:not(:disabled) {
-    background: ${({ theme }) => theme.activeBackground};
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: default;
+  > div > span {
+    padding: 0 8px;
   }
 `;
 
+const Aside = styled.div`
+  margin-left: auto;
+`;
+
+function SortArrow({ ascending }: { ascending: boolean }) {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <path d={ascending ? "M5 8.5v-7M2 4.5l3-3 3 3" : "M5 1.5v7M2 5.5l3 3 3-3"} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 interface RewardsTableProps {
+  caption: string; // names the table for assistive technology
   columns: Column[];
   rows: Row[];
   searchPlaceholder?: string;
   noun?: [singular: string, plural: string];
-  onRowClick?: (row: Row) => void;
+  // Where a row leads. Its first cell is the link; the rest of the row follows it.
+  rowHref?: (row: Row) => string;
+  // What the search looks in, when it is more than the first column's value.
+  searchText?: (row: Row) => string;
   defaultSortKey?: string;
   // Optional all-rows totals row, one cell per column (pre-formatted).
   footer?: ReactNode[];
-  // Optional legend (e.g. the heat-scale key) shown right of the row count.
-  legend?: ReactNode;
-  // Controlled search. Pages remount this table per tab (key={activeTab}) to
-  // reset sort and pagination, which would also wipe the typed search — hold
-  // the search in the page and pass it here so it survives tab switches.
+  // Optional legend or action shown right of the row count.
+  aside?: ReactNode;
+  empty?: ReactNode; // shown when there are no rows at all
+  // Controlled search. Pages remount this table per view (key) to reset sort
+  // and pagination, which would also wipe the typed search: hold the search in
+  // the page and pass it here so it survives.
   search?: string;
   onSearchChange?: (query: string) => void;
 }
 
 export default function RewardsTable({
-  columns,
+  caption,
+  columns: givenColumns,
   rows,
-  searchPlaceholder = "Search...",
+  searchPlaceholder = "Search",
   noun = ["address", "addresses"],
-  onRowClick,
+  rowHref,
+  searchText,
   defaultSortKey,
-  footer,
-  legend,
+  footer: givenFooter,
+  aside,
+  empty = "Nothing here yet.",
   search: controlledSearch,
   onSearchChange,
 }: RewardsTableProps) {
-  const lastKey = columns[columns.length - 1].key;
+  const navigate = useNavigate();
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const lastKey = givenColumns[givenColumns.length - 1].key;
   const [sortKey, setSortKey] = useState(defaultSortKey ?? lastKey);
   const [sortAsc, setSortAsc] = useState(false);
   const [internalSearch, setInternalSearch] = useState("");
@@ -240,22 +334,24 @@ export default function RewardsTable({
   const setSearch = onSearchChange ?? setInternalSearch;
   const [page, setPage] = useState(0);
 
-  const searchKey = columns[0].key;
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((row) => String(row[searchKey] ?? "").toLowerCase().includes(q));
-  }, [rows, search, searchKey]);
+  // The last column is the total. On a phone it moves next to the first, so the
+  // number people came for shows without scrolling sideways.
+  const columns = narrow ? totalSecond(givenColumns) : givenColumns;
+  const footer = narrow && givenFooter ? totalSecond(givenFooter) : givenFooter;
 
+  const searchKey = columns[0].key;
+  const filtered = useMemo(
+    () => rows.filter((row) => matchesSearch(search, searchText ? searchText(row) : String(row[searchKey] ?? ""))),
+    [rows, search, searchKey, searchText]
+  );
   const sorted = useMemo(() => sortRows(filtered, sortKey, sortAsc), [filtered, sortKey, sortAsc]);
 
-  useEffect(() => {
-    setPage(0);
-  }, [rows, search, sortKey, sortAsc]);
+  useEffect(() => setPage(0), [rows, search, sortKey, sortAsc]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
-  const pageRows = sorted.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const first = safePage * PAGE_SIZE;
+  const pageRows = sorted.slice(first, first + PAGE_SIZE);
 
   function handleSort(key: string) {
     if (sortKey === key) setSortAsc(!sortAsc);
@@ -266,30 +362,53 @@ export default function RewardsTable({
     }
   }
 
+  function followRow(event: MouseEvent, href: string) {
+    // Links and buttons in the row do their own thing, and so does selecting text.
+    if ((event.target as Element).closest("a, button") || window.getSelection()?.toString()) return;
+    if (event.metaKey || event.ctrlKey) window.open(href, "_blank");
+    else navigate(href);
+  }
+
+  const cell = (col: Column, row: Row) => {
+    const value = row[col.key];
+    return col.render ? col.render(row) : typeof value === "bigint" ? <Amount wei={value} /> : value;
+  };
+
   return (
     <div>
       <Controls>
-        <SearchInput
-          type="search"
-          placeholder={searchPlaceholder}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Count>
+        <SearchField>
+          <SearchIcon />
+          <input
+            type="search"
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </SearchField>
+        <Muted role="status">
           {filtered.length.toLocaleString()} {filtered.length === 1 ? noun[0] : noun[1]}
-        </Count>
-        {legend && <LegendSlot>{legend}</LegendSlot>}
+        </Muted>
+        {aside && <Aside>{aside}</Aside>}
       </Controls>
       <Card>
         <Scroll>
-          <Table>
+          <Table aria-label={caption}>
             <thead>
               <tr>
                 {columns.map((col) => (
-                  <Th key={col.key} $align={col.align ?? "left"} onClick={() => handleSort(col.key)}>
-                    {col.label}
-                    {sortKey === col.key ? (sortAsc ? " ↑" : " ↓") : ""}
-                  </Th>
+                  <th
+                    key={col.key}
+                    scope="col"
+                    data-align={col.align}
+                    aria-sort={sortKey === col.key ? (sortAsc ? "ascending" : "descending") : undefined}
+                  >
+                    <SortButton type="button" data-active={sortKey === col.key} onClick={() => handleSort(col.key)}>
+                      {col.label}
+                      <SortArrow ascending={sortKey === col.key ? sortAsc : col.key === searchKey} />
+                    </SortButton>
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -297,41 +416,41 @@ export default function RewardsTable({
               {pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={columns.length}>
-                    <Empty>No rows{search ? " match your search" : ""}.</Empty>
+                    <Empty>{rows.length === 0 ? empty : `No ${noun[1]} match “${search.trim()}”.`}</Empty>
                   </td>
                 </tr>
               ) : (
-                pageRows.map((row, i) => (
-                  <Tr key={i} $clickable={!!onRowClick} onClick={() => onRowClick?.(row)}>
-                    {layoutSpans(columns.length, (c) => columns[c].span?.(row)).map(([c, span]) => {
-                      const col = columns[c];
-                      const value = row[col.key];
-                      return (
-                        <Td
-                          key={col.key}
-                          colSpan={span > 1 ? span : undefined}
-                          $align={col.align ?? "left"}
-                          $zero={value === 0n}
-                        >
-                          {col.render ? col.render(row) : typeof value === "bigint" ? formatPNK(value) : value}
-                        </Td>
-                      );
-                    })}
-                  </Tr>
-                ))
+                pageRows.map((row, i) => {
+                  const href = rowHref?.(row);
+                  return (
+                    <tr key={i} data-href={href} onClick={href ? (event) => followRow(event, href) : undefined}>
+                      {layoutSpans(columns.length, (c) => columns[c].span?.(row)).map(([c, span]) => {
+                        const col = columns[c];
+                        return (
+                          <td key={col.key} colSpan={span > 1 ? span : undefined} data-align={col.align}>
+                            {c === 0 ? (
+                              <FirstCell>
+                                {href ? <RowLink to={href}>{cell(col, row)}</RowLink> : cell(col, row)}
+                                {col.extra?.(row)}
+                              </FirstCell>
+                            ) : (
+                              cell(col, row)
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
             {footer && pageRows.length > 0 && (
               <tfoot>
                 <tr>
                   {layoutSpans(footer.length, (c) => columns[c]?.footerSpan).map(([c, span]) => (
-                    <FootTd
-                      key={columns[c]?.key ?? c}
-                      colSpan={span > 1 ? span : undefined}
-                      $align={columns[c]?.align ?? "left"}
-                    >
+                    <td key={columns[c]?.key ?? c} colSpan={span > 1 ? span : undefined} data-align={columns[c]?.align}>
                       {footer[c]}
-                    </FootTd>
+                    </td>
                   ))}
                 </tr>
               </tfoot>
@@ -339,32 +458,27 @@ export default function RewardsTable({
           </Table>
         </Scroll>
         {totalPages > 1 && (
-          <Pager>
+          <Pager aria-label="Table pages">
             <span>
-              {(safePage * PAGE_SIZE + 1).toLocaleString()}–
-              {Math.min((safePage + 1) * PAGE_SIZE, sorted.length).toLocaleString()} of{" "}
+              {(first + 1).toLocaleString()} to {Math.min(first + PAGE_SIZE, sorted.length).toLocaleString()} of{" "}
               {sorted.length.toLocaleString()}
             </span>
-            <PagerButtons>
-              <PageButton disabled={safePage === 0} onClick={() => setPage(0)}>
-                «
-              </PageButton>
-              <PageButton disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
-                ‹ Prev
-              </PageButton>
+            <div>
+              <IconButton type="button" aria-label="Previous page" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+                <ChevronLeft />
+              </IconButton>
               <span>
                 {safePage + 1} / {totalPages}
               </span>
-              <PageButton
+              <IconButton
+                type="button"
+                aria-label="Next page"
                 disabled={safePage >= totalPages - 1}
-                onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                onClick={() => setPage(safePage + 1)}
               >
-                Next ›
-              </PageButton>
-              <PageButton disabled={safePage >= totalPages - 1} onClick={() => setPage(totalPages - 1)}>
-                »
-              </PageButton>
-            </PagerButtons>
+                <ChevronRight />
+              </IconButton>
+            </div>
           </Pager>
         )}
       </Card>

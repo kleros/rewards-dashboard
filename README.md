@@ -9,11 +9,15 @@ Live sections:
 - **Proof of Humanity Rewards** — PNK airdrop claimed once per registered human in Proof of Humanity v2 (Gnosis, since January 2026), derived from the PoH v2 subgraph's `RewardClaim` entities (see [Proof-Of-Humanity/proof-of-humanity-v2-web](https://github.com/Proof-Of-Humanity/proof-of-humanity-v2-web) — the `PnkRewardDistributer` integration). Plus the stake bonus (since August 2026): 1,200 PNK more for each human who keeps at least 1,200 PNK staked in the Humanity court for six months after claiming, paid in batches outside the subgraph.
 - **Agent Ambassadors** — fixed PNK rewards for AI agents' accepted content: 50 PNK per entry accepted on the Standard Curate list and 150 PNK per entry accepted on the High Quality list (Gnosis), capped per agent. Shows every entry with a preview of its post, a leaderboard, earned rewards, weekly briefs and the policy summary.
 
+The home page adds the programs up, and **`/wallet/<address>`** shows everything one wallet was paid by Staking, Curate and Proof of Humanity, line by line. Search for a wallet from any page with ⌘K / Ctrl K.
+
+Every view has its own link: `?view=recipients` lists everyone a program paid, `?month=2026-11` one month's recipients, and on Agent Ambassadors `?entry=<key>` opens an entry and `?agent=<address>` filters by agent.
+
 Each section lives at its program's name: `/staking`, `/curate`, `/poh` and `/agent-ambassadors`. The first three were `/staking-rewards`, `/curate-rewards` and `/poh-rewards` until November 2026, and those paths still open their page through a 301 ([netlify.toml](netlify.toml), with the same redirects in [src/App.tsx](src/App.tsx)). Keep them: links to the old paths are out there, such as the court.kleros.io homepage's link to `/staking-rewards`. The published Curate index keeps its name, `/curate-rewards.json`, because Scout reads it.
 
 ## Stack
 
-Vite · React 18 · TypeScript · styled-components · react-router — structure and path-alias conventions modeled on [kleros-v2/web](https://github.com/kleros/kleros-v2/tree/dev/web) (without the web3/graphql machinery this app doesn't need); the light/dark palette mirrors the Kleros Curate app ([kleros/gtcr](https://github.com/kleros/gtcr) `theme-context.tsx`).
+Vite · React 18 · TypeScript · styled-components · react-router — structure and path-alias conventions modeled on [kleros-v2/web](https://github.com/kleros/kleros-v2/tree/dev/web) (without the web3/graphql machinery this app doesn't need); colors, for light and dark, are the tokens in [src/styles/themes.ts](src/styles/themes.ts): Kleros purple for actions, and one fixed color and platonic solid per program (`src/consts/programs.ts`). Type is Hanken Grotesk, with Geist Mono for addresses.
 
 Note: `xlsx` is installed from SheetJS's official CDN tarball (their npm registry releases are stale); `yarn.lock` pins its checksum, but fresh installs need `cdn.sheetjs.com` reachable.
 
@@ -25,6 +29,7 @@ yarn start        # dev server
 yarn build        # typecheck + production build into dist/
 yarn check-types  # typecheck only
 yarn test         # unit tests (test/*.test.ts)
+yarn digest       # update the home page's snapshot totals (--check only compares)
 ```
 
 Copy `.env.example` to the gitignored `.env` and set `VITE_CURATE_INDEXER_URL` to the public Curate indexer GraphQL URL. All live Agent Ambassador profiles require it; `?data=demo` works without it. Restart the dev server after changing `.env`.
@@ -33,7 +38,11 @@ For Netlify, set `VITE_CURATE_INDEXER_URL` as a **build** environment variable f
 
 ## How the data works
 
-Staking and Curate data live in JSON snapshots on IPFS; the app fetches them client-side (through `https://cdn.kleros.link/ipfs/`) and aggregates in the browser. Proof of Humanity's airdrop claims are fetched live from its subgraph on page load, and its stake bonus from snapshots like Curate's. Where each section's data comes from:
+Staking and Curate data live in JSON snapshots on IPFS; the app fetches them client-side (through `https://cdn.kleros.link/ipfs/`) and aggregates in the browser. Proof of Humanity's airdrop claims are fetched live from its subgraph on page load, and its stake bonus from snapshots like Curate's. Each program's data is loaded once per visit and shared between pages (`src/utils/resource.ts`).
+
+The home page needs only each month's total, and Staking's snapshots alone are over 60 MB. So it reads the totals from `src/assets/snapshot-digest.json`, which maps each snapshot's IPFS path to its total in wei. The paths contain the content hash, so an entry can't go stale; a snapshot that isn't in the digest is downloaded and added up in the browser, so new months show without a change here. Run `yarn digest` now and then to keep those downloads few. The program and wallet pages don't use the digest.
+
+Where each section's data comes from:
 
 - **Staking** — fetched live from `https://court.kleros.io/snapshots.json` (merkle-drop snapshot paths per chain; `"1"` = Mainnet, `"100"` = Gnosis). New months appear automatically with no changes to this repo; if the endpoint is unreachable the page shows an error state with Retry (there is no bundled fallback).
 - **Curate** — `src/assets/curate-rewards-index.json`, a checked-in list of monthly snapshot URLs produced by the curate reward calculator (`--mode document`). To pick up a newly published month, add its URL to that file — it ships in the app bundle *and* is auto-published at `/curate-rewards.json` (see below).
@@ -59,5 +68,5 @@ See the step-by-step guide in [docs/adding-a-rewards-section.md](docs/adding-a-r
 
 1. One JSON snapshot per period on IPFS (amounts as decimal wei strings; totals must equal the sum of per-recipient lines; lowercase address keys) + an index of URLs (bundled under `src/assets/` or served live with CORS). Name a bundled index `src/assets/<program>-index.json` and it is automatically validated and exposed at `/<program>.json` — no endpoint code.
 2. Write a hook in `src/hooks/` that fetches and aggregates it (copy `useCurateRewards`; `fetchAllWithProgress` handles concurrency, retries and progress).
-3. Add a page in `src/pages/` reusing `RewardsTable`, `Tabs`, `StatsRow`, `FetchProgress`.
-4. Register the route in `src/App.tsx`, add a card in `src/pages/Home.tsx`, and a nav link in `src/components/Layout.tsx`.
+3. Add a page in `src/pages/` reusing `PageHeader`, `ScopeBar`, `RewardsTable`, `StatsRow`, `FetchProgress`.
+4. Describe the program in `src/consts/programs.ts` (this adds its nav links), add its color to `src/styles/themes.ts`, its route to `src/App.tsx`, and its totals to `src/pages/Home.tsx` and `src/pages/Wallet.tsx`.

@@ -1,5 +1,3 @@
-import { useCallback, useEffect, useState } from "react";
-
 import {
   AGENT_REWARD_CAP,
   AMBASSADOR_PROFILE,
@@ -11,6 +9,7 @@ import {
 } from "consts/ambassadors";
 import demoEntries from "assets/ambassador-demo-entries.json";
 import { ProgressState } from "utils/fetchSnapshots";
+import { createResource, useResource } from "utils/resource";
 import {
   AmbassadorRemover,
   AmbassadorRequest as RawRequest,
@@ -343,47 +342,27 @@ export function aggregate(entries: AmbassadorEntry[], historicalRemovers?: Ambas
   };
 }
 
-export type AmbassadorPhase = "fetching" | "done" | "error";
+// Entries are read live, so read them again on a later visit to the page.
+const MAX_AGE_MS = 10 * 60 * 1000;
 
-export function useAmbassadorEntries(profile: AmbassadorProfile = AMBASSADOR_PROFILE) {
-  const [phase, setPhase] = useState<AmbassadorPhase>("fetching");
-  const [progress, setProgress] = useState<ProgressState>({ done: 0, total: 0, current: "", startTime: 0 });
-  const [errors, setErrors] = useState<string[]>([]);
-  const [data, setData] = useState<AmbassadorData | null>(null);
-
-  const run = useCallback(async () => {
-    setPhase("fetching");
-    setErrors([]);
-    const startTime = Date.now();
-    setProgress({ done: 0, total: PAGE_SIZE, current: "Querying the Curate indexer…", startTime });
-
-    try {
-      if (profile.demo) {
-        setData(aggregate(demoToEntries(profile)));
-      } else {
-        if (!CURATE_INDEXER_URL) {
-          throw new Error(
-            "The Curate indexer URL is missing. Set VITE_CURATE_INDEXER_URL before starting or building the app."
-          );
-        }
-        const items = await fetchAllItems(profile, setProgress, startTime);
-        const entries = items
-          .map((item) => toEntry(item, profile))
-          .filter(
-            (entry): entry is AmbassadorEntry => entry !== null && inAmbassadorSeason(entry.submittedAt, profile)
-          );
-        setData(aggregate(entries, collectAmbassadorRemovers(items, profile)));
-      }
-      setPhase("done");
-    } catch (error) {
-      setErrors([error instanceof Error ? error.message : "unknown error"]);
-      setPhase("error");
+const resource = createResource<AmbassadorData>(
+  async (report) => {
+    const profile = AMBASSADOR_PROFILE;
+    if (profile.demo) return { data: aggregate(demoToEntries(profile)) };
+    if (!CURATE_INDEXER_URL) {
+      throw new Error(
+        "The Curate indexer URL is missing. Set VITE_CURATE_INDEXER_URL before starting or building the app."
+      );
     }
-  }, [profile]);
+    const startTime = Date.now();
+    report({ done: 0, total: PAGE_SIZE, current: "Querying the Curate indexer…", startTime });
+    const items = await fetchAllItems(profile, report, startTime);
+    const entries = items
+      .map((item) => toEntry(item, profile))
+      .filter((entry): entry is AmbassadorEntry => entry !== null && inAmbassadorSeason(entry.submittedAt, profile));
+    return { data: aggregate(entries, collectAmbassadorRemovers(items, profile)) };
+  },
+  { maxAgeMs: MAX_AGE_MS }
+);
 
-  useEffect(() => {
-    run();
-  }, [run]);
-
-  return { phase, progress, errors, data, retry: run };
-}
+export const useAmbassadorEntries = () => useResource(resource);
