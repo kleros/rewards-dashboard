@@ -19,6 +19,8 @@ export const GlobalStyle = createGlobalStyle`
     background: ${({ theme }) => theme.canvas};
     color-scheme: ${({ theme }) => theme.name};
     scrollbar-gutter: stable;
+    /* Whatever is scrolled to clears the app bar. */
+    scroll-padding-top: ${HEADER_HEIGHT + 20}px;
     -webkit-text-size-adjust: 100%;
   }
 
@@ -76,16 +78,11 @@ export const GlobalStyle = createGlobalStyle`
   }
 
   dialog::backdrop {
-    background: rgba(15, 6, 34, 0.45);
-    backdrop-filter: blur(3px);
+    background: rgba(18, 14, 26, 0.4);
   }
 
   @keyframes rise {
     from { opacity: 0; transform: translateY(8px); }
-  }
-
-  @keyframes grow {
-    from { transform: scaleY(0); }
   }
 
   @keyframes pulse {

@@ -38,7 +38,7 @@ const Tab = styled.button`
 interface TabsProps {
   label: string;
   tabs: { id: string; label: string }[];
-  active: string | null; // null: what is open is not one of these
+  active: string;
   onSelect: (id: string) => void;
 }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTheme } from "styled-components";
 
 import { AddressLabel, CopyButton, Mono } from "components/Address";
@@ -17,12 +17,14 @@ import StatsRow, { Stat } from "components/StatsRow";
 import { BarAmount } from "components/TableCells";
 import { PROGRAMS } from "consts/programs";
 import { PohData, PohReward, usePohRewards } from "hooks/usePohRewards";
+import { useKept } from "hooks/useKept";
 import { useScope } from "hooks/useScope";
 import { walletPath } from "utils/address";
 import {
   downloadBlob,
   formatDuration,
   formatMonthLabel,
+  monthSearchText,
   formatMonthsStat,
   formatPNK,
   monthSpan,
@@ -31,7 +33,7 @@ import {
 } from "utils/format";
 import { countHumans, walletTotals } from "utils/pohRewards";
 
-const monthSearchText = (row: Row) => `${row.month} ${formatMonthLabel(String(row.month))}`;
+const rowSearchText = (row: Row) => monthSearchText(String(row.month));
 
 function monthlyRows(data: PohData): Row[] {
   return data.months.map((month) => ({
@@ -74,9 +76,7 @@ function scopeStats(label: string | null, data: PohData): Stat[] {
   const span =
     data.months.length > 0 ? monthSpan(data.months[data.months.length - 1].label, data.months[0].label) : null;
   return [
-    isAllTime
-      ? { label: "Months", value: formatMonthsStat(data.months.length, span) }
-      : { label: "Month", value: formatMonthLabel(label) },
+    ...(isAllTime ? [{ label: "Months", value: formatMonthsStat(data.months.length, span) }] : []),
     { label: "Humans rewarded", value: countHumans(rewards).toLocaleString() },
     { label: "Total distributed", value: `${formatPNK(airdrop + stakeBonus)} PNK` },
     { label: `Airdrop · ${claims.toLocaleString()} claim${claims === 1 ? "" : "s"}`, value: `${formatPNK(airdrop)} PNK` },
@@ -128,13 +128,13 @@ export default function PohRewards() {
   const theme = useTheme();
   const { phase, progress, errors, data, retry } = usePohRewards();
   const labels = useMemo(() => data?.months.map((m) => m.label) ?? null, [data]);
-  const { scope, open, explorer } = useScope(labels);
+  const { scope, open, explorer, unknownMonth } = useScope(labels);
   const month = scope.view === "month" ? scope.month : null;
   const isMonths = scope.view === "months";
   // Search survives view switches, held here because the table remounts per
   // view. Two states because one searches addresses and the other months.
-  const [recipientSearch, setRecipientSearch] = useState("");
-  const [monthSearch, setMonthSearch] = useState("");
+  const [recipientSearch, setRecipientSearch] = useKept("recipient search", "");
+  const [monthSearch, setMonthSearch] = useKept("month search", "");
 
   const monthTotals = useMemo(() => Object.fromEntries((data?.months ?? []).map((m) => [m.label, m.total])), [data]);
 
@@ -202,10 +202,9 @@ export default function PohRewards() {
         badge={phase === "done" ? badge : undefined}
         description={
           <>
-            Proof of Humanity v2 registers <strong>verified humans</strong> on-chain. Each can claim a{" "}
-            <strong>PNK airdrop once</strong>, read live from the PoH v2 subgraph. Humans who then keep at least 1,200
-            PNK staked in the Humanity court for six months get a <strong>stake bonus</strong> of 1,200 PNK more, paid in
-            batches and published monthly on IPFS. A bonus counts in the month its six months ended.
+            Every <strong>verified human</strong> can claim a PNK airdrop once. Keeping at least 1,200 PNK staked in the
+            Humanity court for six months earns a <strong>stake bonus</strong> of 1,200 PNK more, counted in the month
+            the six months ended.
           </>
         }
       />
@@ -220,6 +219,9 @@ export default function PohRewards() {
               <b>Some stake bonus payments are missing.</b> The totals below leave out what couldn't be loaded (
               {errors.join("; ")}).
             </Notice>
+          )}
+          {unknownMonth !== null && (
+            <Notice>No Proof of Humanity rewards for {formatMonthLabel(unknownMonth)}. Showing all months.</Notice>
           )}
           <PohOverview data={data} month={month ?? undefined} onSelect={(label) => open({ view: "month", month: label })} />
           <div ref={explorer}>
@@ -244,7 +246,7 @@ export default function PohRewards() {
             defaultSortKey={isMonths ? "month" : undefined}
             noun={isMonths ? ["month", "months"] : ["recipient", "recipients"]}
             searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
-            searchText={isMonths ? monthSearchText : undefined}
+            searchText={isMonths ? rowSearchText : undefined}
             search={isMonths ? monthSearch : recipientSearch}
             onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
             footer={isMonths && monthly ? monthly.footer : undefined}

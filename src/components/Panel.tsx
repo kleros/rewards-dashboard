@@ -9,7 +9,6 @@ export const Panel = styled.section`
   border-radius: 16px;
   background: ${({ theme }) => theme.surface};
   border: 1px solid ${({ theme }) => theme.line};
-  box-shadow: ${({ theme }) => theme.shadow};
 `;
 
 export const PanelBody = styled.div`
@@ -60,10 +59,10 @@ export const Prose = styled.div`
 // The one large number of a page.
 export const Headline = styled.div`
   margin-top: 4px;
-  font-size: clamp(40px, 5.4vw, 64px);
-  font-weight: 680;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
+  font-size: clamp(38px, 4.6vw, 54px);
+  font-weight: 640;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
 
   small {
     margin-left: 0.22em;
@@ -102,8 +101,8 @@ export const Facts = styled.dl`
 
   dd:first-of-type {
     margin: 2px 0 4px;
-    font-size: 26px;
-    font-weight: 650;
+    font-size: 22px;
+    font-weight: 620;
     line-height: 1.2;
     letter-spacing: -0.02em;
     color: ${({ theme }) => theme.text};

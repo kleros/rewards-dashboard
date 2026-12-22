@@ -4,6 +4,7 @@ import { ThemeProvider } from "styled-components";
 
 import Layout from "components/Layout";
 import Home from "pages/Home";
+import NotFound from "pages/NotFound";
 import { GlobalStyle } from "styles/global";
 import { darkTheme, lightTheme } from "styles/themes";
 
@@ -59,7 +60,7 @@ export default function App() {
             <Route path="staking-rewards" element={<MovedTo to="/staking" />} />
             <Route path="curate-rewards" element={<MovedTo to="/curate" />} />
             <Route path="poh-rewards" element={<MovedTo to="/poh" />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </BrowserRouter>

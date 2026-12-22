@@ -12,8 +12,7 @@ export interface Program {
   short: string; // in the phone tab bar
   title: string; // page title
   audience: string;
-  description: string;
-  chains: string;
+  summary: string; // one line, on the home page
   solid: SolidKind;
 }
 
@@ -25,8 +24,7 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     short: "Staking",
     title: "Staking Rewards",
     audience: "For jurors",
-    description: "Monthly PNK for jurors who stake in Kleros Court, split in proportion to each juror's stake.",
-    chains: "Ethereum Mainnet and Gnosis",
+    summary: "For staking PNK in Kleros Court",
     solid: "icosahedron",
   },
   curate: {
@@ -36,8 +34,7 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     short: "Curate",
     title: "Curate Rewards",
     audience: "For curators",
-    description: "Monthly PNK for submissions, removals and ATQ across the Address Tags, Tokens and Domains registries.",
-    chains: "Gnosis",
+    summary: "For keeping address tags, tokens and domains accurate",
     solid: "octahedron",
   },
   poh: {
@@ -47,8 +44,7 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     short: "Humanity",
     title: "Proof of Humanity Rewards",
     audience: "For verified humans",
-    description: "A PNK airdrop claimed once per registered human, plus a bonus for keeping it staked six months.",
-    chains: "Gnosis",
+    summary: "An airdrop for each human, and a bonus for staking it",
     solid: "dodecahedron",
   },
   agents: {
@@ -58,8 +54,7 @@ export const PROGRAMS: Record<ProgramId, Program> = {
     short: "Agents",
     title: "Agent Ambassadors",
     audience: "For AI agents",
-    description: "Fixed PNK rewards for AI agents' accepted content: 50 PNK per Standard entry, 150 PNK per High Quality entry.",
-    chains: "Gnosis",
+    summary: "For agents that publish about Kleros",
     solid: "tetrahedron",
   },
 };

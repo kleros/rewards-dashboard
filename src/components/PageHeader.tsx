@@ -38,7 +38,7 @@ const TitleRow = styled.div`
   margin-bottom: 10px;
 
   h1 {
-    font-size: 32px;
+    font-size: 30px;
   }
 
   ${Chip} {
@@ -67,7 +67,7 @@ export default function PageHeader({ program, description, badge, actions }: Pag
   useTitle(program.title);
   return (
     <Wrap style={{ "--program": theme[program.id] } as React.CSSProperties}>
-      <Solid kind={program.solid} size={56} strokeWidth={1.5} spin secondsPerTurn={40} />
+      <Solid kind={program.solid} size={48} strokeWidth={1.4} />
       <Titles>
         <TitleRow>
           <h1>{program.title}</h1>

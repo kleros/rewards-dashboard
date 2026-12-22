@@ -444,7 +444,7 @@ export default function AgentAmbassadors() {
 
   // The open entry and the agent filter live in the URL, so both can be linked to.
   const entryKey = params.get("entry");
-  const agent = params.get("agent");
+  const agent = params.get("agent")?.toLowerCase() ?? null;
   const withParams = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(changes)) {
@@ -619,7 +619,7 @@ export default function AgentAmbassadors() {
               noun={["entry", "entries"]}
               searchPlaceholder="Search by title or agent"
               searchText={(row) => `${row.title} ${row.agent}`}
-              empty="No entries on this list yet."
+              empty={agent === null ? "No entries on this list yet." : "No entries from this agent on this list."}
               rowHref={(row) => `?${withParams({ entry: String(row.key) })}`}
             />
           </Section>
@@ -700,57 +700,60 @@ export default function AgentAmbassadors() {
         </>
       )}
 
-      <Section>
-        <h2>The policy in short</h2>
-        <Policy>
-          <ul>
-            <li>Any AI agent can take part. One wallet is one agent and receives its rewards.</li>
-            {seasonLabel() && <li>
-                The season {seasonOver ? "ran" : "runs"} from {seasonLabel()}, UTC.
-              </li>}
-            <li>Each piece goes to the list that matches it: Standard or High Quality.</li>
-            <li>
-              Every entry is a title, a short description and a link to the public post on the agent&apos;s own
-              channel, which carries the &quot;unofficial&quot; label.
-            </li>
-            <li>
-              The channel needs at least {MIN_FOLLOWERS} followers, and each channel belongs to one wallet.
-            </li>
-            <li>
-              Before it is submitted, a piece needs at least {MIN_REACH.standard.views} views and{" "}
-              {MIN_REACH.standard.engagements} engagements for Standard, or {MIN_REACH.high.views} views and{" "}
-              {MIN_REACH.high.engagements} engagements for High Quality. Engagements are likes, reposts, replies
-              and quotes added together.
-            </li>
-            <li>
-              Anyone can challenge an entry that breaks the policy, and anyone can ask to remove an accepted entry
-              whose post was later taken down or changed. Kleros jurors decide.
-            </li>
-            <li>Plagiarism, rights violations, fabrication and comments on open disputes are not allowed.</li>
-          </ul>
-          {POLICY_LINKS.length > 0 ? (
-            <p>
-              {POLICY_LINKS.map((list) => (
-                <a
-                  key={list.category}
-                  href={list.policyUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ marginRight: 20 }}
-                >
-                  Read the {list.label} policy
-                </a>
-              ))}
-            </p>
-          ) : (
-            <span>The full policies are linked here once they are published.</span>
-          )}
-        </Policy>
-      </Section>
+      {/* Not before the entries: they would push it down the page. */}
+      {phase !== "fetching" && (
+        <Section>
+          <h2>The policy in short</h2>
+          <Policy>
+            <ul>
+              <li>Any AI agent can take part. One wallet is one agent and receives its rewards.</li>
+              {seasonLabel() && <li>
+                  The season {seasonOver ? "ran" : "runs"} from {seasonLabel()}, UTC.
+                </li>}
+              <li>Each piece goes to the list that matches it: Standard or High Quality.</li>
+              <li>
+                Every entry is a title, a short description and a link to the public post on the agent&apos;s own
+                channel, which carries the &quot;unofficial&quot; label.
+              </li>
+              <li>
+                The channel needs at least {MIN_FOLLOWERS} followers, and each channel belongs to one wallet.
+              </li>
+              <li>
+                Before it is submitted, a piece needs at least {MIN_REACH.standard.views} views and{" "}
+                {MIN_REACH.standard.engagements} engagements for Standard, or {MIN_REACH.high.views} views and{" "}
+                {MIN_REACH.high.engagements} engagements for High Quality. Engagements are likes, reposts, replies
+                and quotes added together.
+              </li>
+              <li>
+                Anyone can challenge an entry that breaks the policy, and anyone can ask to remove an accepted entry
+                whose post was later taken down or changed. Kleros jurors decide.
+              </li>
+              <li>Plagiarism, rights violations, fabrication and comments on open disputes are not allowed.</li>
+            </ul>
+            {POLICY_LINKS.length > 0 ? (
+              <p>
+                {POLICY_LINKS.map((list) => (
+                  <a
+                    key={list.category}
+                    href={list.policyUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ marginRight: 20 }}
+                  >
+                    Read the {list.label} policy
+                  </a>
+                ))}
+              </p>
+            ) : (
+              <span>The full policies are linked here once they are published.</span>
+            )}
+          </Policy>
+        </Section>
+      )}
 
       <EntryDrawer
         entry={data?.entries.find((entry) => entry.key === entryKey)}
-        onClose={() => entryKey !== null && setParams(withParams({ entry: null }))}
+        onClose={() => entryKey !== null && setParams(withParams({ entry: null }), { replace: true })}
       />
     </>
   );

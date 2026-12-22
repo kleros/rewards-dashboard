@@ -1,50 +1,44 @@
-// Neutral ink on quiet surfaces, with Kleros purple (#4D00B4) kept for what can
+// Neutral ink on quiet surfaces, muted color for data, with Kleros purple (#4D00B4) kept for what can
 // be acted on and blue for links ("purple at the core, blue on details", from
 // the Kleros design system). Text tokens meet WCAG AA on every surface here.
 export const lightTheme = {
   name: "light",
 
   // Surfaces, back to front
-  canvas: "#F8F7FA",
+  canvas: "#FAF9FB",
   surface: "#FFFFFF",
-  sunken: "#F3F1F7",
-  hover: "#F7F4FC",
-  active: "#EFE8FA",
+  sunken: "#F4F2F6",
+  hover: "#F8F6FB",
+  active: "#F0ECF6",
 
   // Ink
-  text: "#1C1528",
-  textSoft: "#554D68",
-  textFaint: "#6E6681",
+  text: "#1D1926",
+  textSoft: "#565062",
+  textFaint: "#6D6679",
 
   // Lines
-  line: "#E8E4EF",
-  lineStrong: "#D2CBDF",
+  line: "#EBE8EF",
+  lineStrong: "#D6D1DD",
 
   // Actions
   accent: "#4D00B4",
   accentHover: "#6309D6",
-  accentSoft: "#F0E9FC",
+  accentSoft: "#F2EDFA",
   onAccent: "#FFFFFF",
   link: "#0069B8",
 
-  // The stage: the dark violet panel behind the home page's headline
-  stage: "#1C0A3E",
-  stageGlow: "#4D00B4",
-  onStage: "#FFFFFF",
-  onStageSoft: "#CBBDE8",
-  stageLine: "rgba(255, 255, 255, 0.16)",
-
   // Chart series. Each program keeps its own color everywhere; a program's
-  // second and third series are always amber and teal. Every set that appears
+  // second and third series are amber and plum, except the PoH stake bonus,
+  // which takes staking's violet. Every set that appears
   // together passes the dataviz checks (lightness, chroma, color-vision
   // separation, contrast) on this theme's surface, 2026-12-22.
-  staking: "#6D3BE0",
-  curate: "#0B84D8",
-  poh: "#D6417B",
-  agents: "#0E8A68",
-  seriesB: "#B4730A",
-  seriesC: "#0E8A68",
-  chartGrid: "#EDEAF3",
+  staking: "#6F5DB9",
+  curate: "#2F99C0",
+  poh: "#C86B82",
+  agents: "#3B8A6C",
+  seriesB: "#A87520",
+  seriesC: "#864A81",
+  chartGrid: "#F0EDF3",
 
   // States: ink and wash
   success: "#17703A",
@@ -56,8 +50,7 @@ export const lightTheme = {
   info: "#0062AB",
   infoWash: "#E5F2FC",
 
-  shadow: "0 1px 2px rgba(28, 10, 62, 0.04), 0 8px 24px -12px rgba(28, 10, 62, 0.10)",
-  shadowRaised: "0 2px 6px rgba(28, 10, 62, 0.06), 0 24px 56px -16px rgba(28, 10, 62, 0.26)",
+  shadowRaised: "0 2px 6px rgba(29, 25, 38, 0.05), 0 20px 48px -16px rgba(29, 25, 38, 0.20)",
 };
 
 export type Theme = typeof lightTheme;
@@ -65,38 +58,32 @@ export type Theme = typeof lightTheme;
 export const darkTheme: Theme = {
   name: "dark",
 
-  canvas: "#0F0B16",
-  surface: "#17121F",
-  sunken: "#1F1929",
-  hover: "#1E1829",
-  active: "#2A2239",
+  canvas: "#0F0E13",
+  surface: "#16141B",
+  sunken: "#1E1B25",
+  hover: "#1C1A23",
+  active: "#282431",
 
-  text: "#F4F1F9",
-  textSoft: "#B9B0C9",
-  textFaint: "#9A91AC",
+  text: "#EFEDF3",
+  textSoft: "#B4AEBF",
+  textFaint: "#968FA3",
 
-  line: "#2A2336",
-  lineStrong: "#433A56",
+  line: "#26232E",
+  lineStrong: "#3D3848",
 
-  accent: "#B794FF",
-  accentHover: "#CBB2FF",
-  accentSoft: "#291D42",
-  onAccent: "#170A2E",
+  accent: "#B9A5F2",
+  accentHover: "#CBBCF7",
+  accentSoft: "#262036",
+  onAccent: "#17122A",
   link: "#6CBFFF",
 
-  stage: "#1A0C38",
-  stageGlow: "#5B1BC4",
-  onStage: "#FFFFFF",
-  onStageSoft: "#C6B8E4",
-  stageLine: "rgba(255, 255, 255, 0.14)",
-
-  staking: "#8A5CF6",
-  curate: "#3BA0E6",
-  poh: "#E0588C",
-  agents: "#17A17D",
-  seriesB: "#C2871F",
-  seriesC: "#17A17D",
-  chartGrid: "#241D30",
+  staking: "#7E66CA",
+  curate: "#48A1C6",
+  poh: "#CB6E85",
+  agents: "#4A9E7F",
+  seriesB: "#B9883C",
+  seriesC: "#8F4D89",
+  chartGrid: "#211E28",
 
   success: "#6FD693",
   successWash: "#14291C",
@@ -107,6 +94,5 @@ export const darkTheme: Theme = {
   info: "#7CC4FF",
   infoWash: "#11263A",
 
-  shadow: "0 1px 2px rgba(0, 0, 0, 0.3)",
-  shadowRaised: "0 24px 64px -12px rgba(0, 0, 0, 0.7)",
+  shadowRaised: "0 20px 56px -12px rgba(0, 0, 0, 0.65)",
 };

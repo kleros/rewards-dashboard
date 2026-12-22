@@ -58,6 +58,7 @@ export interface CurateData {
   // Every month's ATQ split, added up; null when any month's cannot be split
   // (utils/curateAtq allTimeAtqSplit).
   atqAllTime: AtqSplit | null;
+  missing: string[]; // months whose snapshot did not load
 }
 
 export const sumLines = (lines: RewardLine[] | undefined): bigint =>
@@ -137,7 +138,7 @@ const resource = createResource<CurateData>(async (report) => {
     progressLabel: url.match(/(\d{4}-\d{2})/)?.[1] ?? url.split("/").pop() ?? url,
   }));
 
-  const { results, errors } = await fetchAllWithProgress(items, report);
+  const { results, errors, failed } = await fetchAllWithProgress(items, report);
 
   // Snapshots are remote input: skip anything that isn't an object, and report
   // an aggregation surprise as an error the page can show with a Retry.
@@ -167,11 +168,12 @@ const resource = createResource<CurateData>(async (report) => {
       }
     }
 
-    return { data: { periods, grandTotals, atqAllTime: allTimeAtqSplit(periods) }, errors };
+    const missing = failed.map((item) => item.progressLabel);
+    return { data: { periods, grandTotals, atqAllTime: allTimeAtqSplit(periods), missing }, errors };
   } catch (err) {
     if (err instanceof LoadError) throw err;
     throw new LoadError([...errors, `aggregation failed: ${err instanceof Error ? err.message : "unknown error"}`]);
   }
 });
 
-export const useCurateRewards = () => useResource(resource);
+export const useCurateRewards = (enabled = true) => useResource(resource, enabled);

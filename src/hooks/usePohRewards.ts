@@ -162,4 +162,4 @@ const resource = createResource<PohData>(
   { maxAgeMs: MAX_AGE_MS }
 );
 
-export const usePohRewards = () => useResource(resource);
+export const usePohRewards = (enabled = true) => useResource(resource, enabled);

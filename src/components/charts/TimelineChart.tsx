@@ -1,4 +1,4 @@
-import { KeyboardEvent, PointerEvent, useMemo, useState } from "react";
+import { KeyboardEvent, PointerEvent, useEffect, useId, useMemo, useState } from "react";
 import styled, { useTheme } from "styled-components";
 
 import { formatMonthLabel } from "utils/format";
@@ -14,6 +14,7 @@ export interface TimelinePoint {
   label: string; // "YYYY-MM" (or the odd combined bucket)
   values: (number | null)[]; // one per series; null = unknown for that month, drawn as a gap
   note?: string; // beside the month in the readout, e.g. "684 entries"
+  partial?: boolean; // the month is not complete yet: drawn hatched
   display?: string; // for a single series, what to print for its value, e.g. "331+"
 }
 
@@ -27,6 +28,8 @@ interface TimelineChartProps {
   format?: (value: number) => string;
   selected?: string; // the open month: it keeps its color while the others dim
   onSelect?: (label: string) => void;
+  action?: string; // what selecting a month does, for assistive technology
+  selectOnTouch?: boolean; // a tap selects too: only where that keeps the reader on the page
   labelPeak?: boolean;
   labelLast?: boolean;
 }
@@ -63,9 +66,6 @@ const Frame = styled.div<{ $clickable: boolean }>`
   }
 
   .column {
-    transform-box: fill-box;
-    transform-origin: bottom;
-    animation: grow 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
     transition: opacity 0.15s ease;
   }
 `;
@@ -177,17 +177,30 @@ export default function TimelineChart({
   format = fmtWhole,
   selected,
   onSelect,
+  action = "open a month",
+  selectOnTouch = false,
   labelPeak = false,
   labelLast = false,
 }: TimelineChartProps) {
   const theme = useTheme();
   const [ref, width] = useMeasuredWidth();
   const [active, setActive] = useState<number | null>(null);
+  const id = useId();
+
+  // A tapped month stays read out until the next tap somewhere else.
+  useEffect(() => {
+    if (active === null) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setActive(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [active, ref]);
 
   const totals = useMemo(() => points.map(totalOf), [points]);
   const { max, ticks } = useMemo(
     () => niceTicks(Math.max(...totals.map((total) => total ?? 0), 0), height < 180 ? 2 : 4),
-    [totals, height]
+    [totals, height],
   );
   if (points.length === 0) return null;
 
@@ -241,9 +254,14 @@ export default function TimelineChart({
     return selectedIndex >= 0 && i !== selectedIndex ? 0.35 : 1;
   };
 
+  const selectedX = Math.min(width - right - 26, Math.max(PAD.left + 26, centerX(Math.max(0, selectedIndex))));
+
   const current = active ?? (selectedIndex >= 0 ? selectedIndex : points.length - 1);
   const readout = (i: number) => {
-    const parts = series.length > 1 ? series.map((s, k) => `${s.name} ${format(points[i].values[k] ?? 0)}`) : [];
+    const parts =
+      series.length > 1 && totals[i] !== null
+        ? series.map((s, k) => `${s.name} ${format(points[i].values[k] ?? 0)}`)
+        : [];
     return [
       formatMonthLabel(points[i].label),
       ...parts,
@@ -252,8 +270,20 @@ export default function TimelineChart({
     ].join(", ");
   };
 
-  // Year labels thin out on narrow charts instead of colliding.
+  // Short timelines name their months; long ones name the years. Either way the
+  // labels thin out on narrow charts instead of colliding.
+  const byMonth = points.length <= 18;
   const yearStep = Math.max(1, Math.ceil(40 / Math.max(1, band * 12)));
+  const monthStep = Math.max(1, Math.ceil(36 / Math.max(1, band)));
+  const axisLabel = (label: string, i: number): string | null => {
+    if (byMonth) {
+      if ((points.length - 1 - i) % monthStep !== 0) return null;
+      const [month, ...rest] = formatMonthLabel(label).split(" ");
+      return i < monthStep || month === "Jan" ? [month, ...rest].join(" ") : month;
+    }
+    const years = Number(yearOf(label)) - Number(yearOf(points[0].label));
+    return isYearTick(label, i) && years % yearStep === 0 ? yearOf(label) : null;
+  };
 
   return (
     <Frame
@@ -262,7 +292,7 @@ export default function TimelineChart({
       style={{ height }}
       tabIndex={0}
       role="slider"
-      aria-label={`${name}, by month${onSelect ? ". Press Enter to open a month" : ""}`}
+      aria-label={`${name}, by month${onSelect ? `. Press Enter to ${action}` : ""}`}
       aria-valuemin={1}
       aria-valuemax={points.length}
       aria-valuenow={current + 1}
@@ -272,12 +302,29 @@ export default function TimelineChart({
       onBlur={() => setActive(null)}
       onPointerMove={(event) => setActive(pointAt(event))}
       onPointerDown={(event) => setActive(pointAt(event))}
-      onPointerLeave={() => setActive(null)}
+      onPointerLeave={(event) => event.pointerType !== "touch" && setActive(null)}
       // Columns are too thin to aim at with a finger: touch reads, and the month picker opens.
-      onClick={(event) => (event.nativeEvent as globalThis.PointerEvent).pointerType !== "touch" && open(active)}
+      onClick={(event) =>
+        (selectOnTouch || (event.nativeEvent as globalThis.PointerEvent).pointerType !== "touch") && open(active)
+      }
     >
       {width > 0 && (
         <svg width={width} height={height} aria-hidden="true">
+          <defs>
+            {series.map((s, k) => (
+              <pattern
+                key={s.name}
+                id={`${id}-${k}`}
+                width="5"
+                height="5"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width="5" height="5" fill={s.color} opacity="0.25" />
+                <rect width="2" height="5" fill={s.color} />
+              </pattern>
+            ))}
+          </defs>
           {ticks.map((tick) => (
             <g key={tick}>
               <line x1={PAD.left} x2={width - right} y1={y(tick)} y2={y(tick)} stroke={theme.chartGrid} />
@@ -291,14 +338,18 @@ export default function TimelineChart({
             points.map((point, i) => {
               const x = centerX(i) - barWidth / 2;
               const segments = point.values
-                .map((value, k) => ({ value: value ?? 0, series: series[k] }))
+                .map((value, k) => ({
+                  value: value ?? 0,
+                  series: series[k],
+                  fill: point.partial ? `url(#${id}-${k})` : series[k].color,
+                }))
                 .filter((segment) => segment.value > 0);
               let sum = 0;
               return (
                 <g
                   key={point.label}
                   className="column"
-                  style={{ opacity: opacity(i), animationDelay: `${(i / points.length) * 0.35}s` }}
+                  style={{ opacity: opacity(i) }}
                 >
                   {segments.map((segment, k) => {
                     const bottom = y(sum);
@@ -310,8 +361,8 @@ export default function TimelineChart({
                     return (
                       <path
                         key={segment.series.name}
-                        d={columnPath(x, top, barWidth, bottom - top, isTop ? 4 : 0)}
-                        fill={segment.series.color}
+                        d={columnPath(x, top, barWidth, bottom - top, isTop ? 3 : 0)}
+                        fill={segment.fill}
                       />
                     );
                   })}
@@ -336,7 +387,7 @@ export default function TimelineChart({
                   .map((total, i) =>
                     total === null
                       ? ""
-                      : `${i === 0 || totals[i - 1] === null ? "M" : "L"}${centerX(i).toFixed(1)} ${y(total).toFixed(1)}`
+                      : `${i === 0 || totals[i - 1] === null ? "M" : "L"}${centerX(i).toFixed(1)} ${y(total).toFixed(1)}`,
                   )
                   .join(" ")}
                 fill="none"
@@ -358,7 +409,7 @@ export default function TimelineChart({
                       stroke={theme.surface}
                       strokeWidth={2}
                     />
-                  )
+                  ),
               )}
             </>
           )}
@@ -381,23 +432,27 @@ export default function TimelineChart({
             y2={PAD.top + innerHeight}
             stroke={theme.lineStrong}
           />
-          {selectedIndex < 0 &&
-            points.map(
-              (point, i) =>
-                isYearTick(point.label, i) &&
-                (Number(yearOf(point.label)) - Number(yearOf(points[0].label))) % yearStep === 0 && (
-                  <text key={point.label} x={centerX(i)} y={height - 7} textAnchor={i === 0 ? "start" : "middle"} dx={i === 0 ? -band / 2 : 0}>
-                    {yearOf(point.label)}
-                  </text>
-                )
-            )}
+          {points.map((point, i) => {
+            // The selected month's own label takes the place of those under it.
+            if (selectedIndex >= 0 && Math.abs(centerX(i) - selectedX) < 62) return null;
+            const text = axisLabel(point.label, i);
+            // The first year hangs from the start of the axis, so it can't be cut off.
+            const hangs = i === 0 && !byMonth;
+            return (
+              text && (
+                <text
+                  key={point.label}
+                  x={centerX(i) - (hangs ? band / 2 : 0)}
+                  y={height - 7}
+                  textAnchor={hangs ? "start" : "middle"}
+                >
+                  {text}
+                </text>
+              )
+            );
+          })}
           {selectedIndex >= 0 && (
-            <text
-              className="value"
-              x={Math.min(width - right - 26, Math.max(PAD.left + 26, centerX(selectedIndex)))}
-              y={height - 7}
-              textAnchor="middle"
-            >
+            <text className="value" x={selectedX} y={height - 7} textAnchor="middle">
               {formatMonthLabel(points[selectedIndex].label)}
             </text>
           )}
@@ -425,7 +480,7 @@ export default function TimelineChart({
                 </span>
                 <b>{series.length > 1 ? format(points[active].values[k] ?? 0) : valueText(active)}</b>
               </TipRow>
-            )
+            ),
           )}
           {series.length > 1 && (
             <TipRow $total>

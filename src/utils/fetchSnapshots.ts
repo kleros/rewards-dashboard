@@ -38,7 +38,7 @@ export async function fetchAllWithProgress<T extends FetchItem>(
   items: T[],
   onProgress: (progress: ProgressState) => void,
   { retries = 3, timeoutMs }: FetchOptions = {}
-): Promise<{ results: { item: T; data: unknown }[]; errors: string[] }> {
+): Promise<{ results: { item: T; data: unknown }[]; errors: string[]; failed: T[] }> {
   const total = items.length;
   const startTime = Date.now();
   onProgress({ done: 0, total, current: "Starting...", startTime });
@@ -65,11 +65,15 @@ export async function fetchAllWithProgress<T extends FetchItem>(
 
   const results: { item: T; data: unknown }[] = [];
   const errors: string[] = [];
+  const failed: T[] = [];
   settled.forEach((outcome, index) => {
     if (!outcome) return;
     if ("data" in outcome) results.push({ item: items[index], data: outcome.data });
-    else errors.push(`${items[index].progressLabel}: ${outcome.error}`);
+    else {
+      errors.push(`${items[index].progressLabel}: ${outcome.error}`);
+      failed.push(items[index]);
+    }
   });
 
-  return { results, errors };
+  return { results, errors, failed };
 }

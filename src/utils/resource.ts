@@ -51,16 +51,22 @@ export function createResource<T>(
     listeners.forEach((listener) => listener());
   };
 
-  async function reload() {
+  // A refresh of data that has only grown old happens out of sight, and if it
+  // fails the data already here stays, to be refreshed on the next visit.
+  async function reload(quiet = false) {
     if (loading) return;
     loading = true;
-    set({ phase: "fetching", errors: [], progress: IDLE_PROGRESS });
+    const before = state;
+    if (!quiet) set({ phase: "fetching", errors: [], progress: IDLE_PROGRESS });
     try {
-      const { data, errors = [] } = await load((progress) => set({ progress }));
+      const { data, errors = [] } = await load((progress) => !quiet && set({ progress }));
       loadedAt = now();
       set({ phase: "done", data, errors });
     } catch (error) {
-      loadedAt = null;
+      if (before.data !== null) {
+        set({ phase: "done", data: before.data, errors: before.errors });
+        return;
+      }
       const errors =
         error instanceof LoadError ? error.errors : [error instanceof Error ? error.message : "unknown error"];
       set({ phase: "error", errors });
@@ -76,14 +82,19 @@ export function createResource<T>(
       return () => listeners.delete(listener);
     },
     ensure: () => {
-      if (loadedAt === null || now() - loadedAt > maxAgeMs) void reload();
+      if (loadedAt === null) void reload();
+      else if (now() - loadedAt > maxAgeMs) void reload(true);
     },
     reload: () => void reload(),
   };
 }
 
-export function useResource<T>(resource: Resource<T>): ResourceState<T> & { retry: () => void } {
+// With `enabled` false it only watches: whatever another page loaded shows, but
+// nothing is loaded for this one.
+export function useResource<T>(resource: Resource<T>, enabled = true): ResourceState<T> & { retry: () => void } {
   const state = useSyncExternalStore(resource.subscribe, resource.get);
-  useEffect(() => resource.ensure(), [resource]);
+  useEffect(() => {
+    if (enabled) resource.ensure();
+  }, [resource, enabled]);
   return { ...state, retry: resource.reload };
 }

@@ -47,5 +47,5 @@ const curate = createResource(() =>
   )
 );
 
-export const useStakingTotals = () => useResource(staking);
-export const useCurateTotals = () => useResource(curate);
+export const useStakingTotals = (enabled = true) => useResource(staking, enabled);
+export const useCurateTotals = (enabled = true) => useResource(curate, enabled);

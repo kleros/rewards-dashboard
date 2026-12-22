@@ -24,16 +24,17 @@ const Wrap = styled(Panel)`
 interface ErrorStateProps {
   title?: string;
   message?: string;
+  action?: string;
   onRetry: () => void;
 }
 
-export default function ErrorState({ title = "The reward data didn't load", message, onRetry }: ErrorStateProps) {
+export default function ErrorState({ title = "The reward data didn't load", message, action = "Try again", onRetry }: ErrorStateProps) {
   return (
     <Wrap role="alert">
       <h2>{title}</h2>
       {message && <p>{message}</p>}
       <PrimaryButton type="button" onClick={onRetry}>
-        Try again
+        {action}
       </PrimaryButton>
     </Wrap>
   );

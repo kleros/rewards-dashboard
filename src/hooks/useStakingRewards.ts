@@ -14,6 +14,7 @@ export interface StakingData {
   months: string[]; // newest first, combined "2021-01 & 02" bucket last
   monthData: Record<string, StakingMonthBucket>;
   grandTotals: Record<string, { mainnet: bigint; gnosis: bigint }>;
+  missing: string[]; // months with a snapshot that did not load
 }
 
 export function compareMonths(a: string, b: string): number {
@@ -53,7 +54,7 @@ const resource = createResource<StakingData>(async (report) => {
     })),
   ];
 
-  const { results, errors } = await fetchAllWithProgress(items, report);
+  const { results, errors, failed } = await fetchAllWithProgress(items, report);
   if (results.length === 0) throw new LoadError(errors);
 
   const monthData: Record<string, StakingMonthBucket> = {};
@@ -70,7 +71,8 @@ const resource = createResource<StakingData>(async (report) => {
     }
   }
 
-  return { data: { months: Object.keys(monthData).sort(compareMonths), monthData, grandTotals }, errors };
+  const missing = [...new Set(failed.map((item) => item.label))].sort();
+  return { data: { months: Object.keys(monthData).sort(compareMonths), monthData, grandTotals, missing }, errors };
 });
 
-export const useStakingRewards = () => useResource(resource);
+export const useStakingRewards = (enabled = true) => useResource(resource, enabled);

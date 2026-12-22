@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import styled from "styled-components";
 
@@ -8,7 +8,9 @@ import { useScrollPosition } from "hooks/useScrollPosition";
 import { HEADER_HEIGHT } from "styles/global";
 
 import CommandMenu from "./CommandMenu";
+import ErrorBoundary from "./ErrorBoundary";
 import { HomeIcon, MoonIcon, SearchIcon, SunIcon } from "./Icons";
+import { SearchContext } from "./SearchContext";
 import Solid from "./Solid";
 
 const PHONE = "@media (max-width: 860px)";
@@ -222,8 +224,10 @@ const TabBar = styled.nav`
   }
 `;
 
+// At least a screen tall, so the footer never jumps while a page loads.
 const Main = styled.main`
-  flex: 1;
+  flex: 1 0 auto;
+  min-height: calc(100vh - ${HEADER_HEIGHT}px);
   outline: none;
 `;
 
@@ -268,6 +272,11 @@ interface LayoutProps {
 export default function Layout({ themeName, toggleTheme }: LayoutProps) {
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuQuery, setMenuQuery] = useState("");
+  const openSearch = useCallback((query = "") => {
+    setMenuQuery(query);
+    setMenuOpen(true);
+  }, []);
 
   useScrollPosition();
 
@@ -275,6 +284,7 @@ export default function Layout({ themeName, toggleTheme }: LayoutProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setMenuQuery("");
         setMenuOpen((open) => !open);
       }
     };
@@ -298,7 +308,7 @@ export default function Layout({ themeName, toggleTheme }: LayoutProps) {
               </NavLink>
             ))}
           </Nav>
-          <Search type="button" onClick={() => setMenuOpen(true)} aria-keyshortcuts="Meta+K Control+K">
+          <Search type="button" onClick={() => openSearch()} aria-keyshortcuts="Meta+K Control+K">
             <SearchIcon size={15} />
             Find a wallet
             <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
@@ -314,11 +324,15 @@ export default function Layout({ themeName, toggleTheme }: LayoutProps) {
         </Bar>
       </Header>
       <Main id="main" tabIndex={-1}>
-        <Suspense fallback={null}>
+        <SearchContext.Provider value={openSearch}>
           <Page key={pathname}>
-            <Outlet />
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
           </Page>
-        </Suspense>
+        </SearchContext.Provider>
       </Main>
       <Footer>
         <FooterInner>
@@ -345,7 +359,7 @@ export default function Layout({ themeName, toggleTheme }: LayoutProps) {
           </NavLink>
         ))}
       </TabBar>
-      <CommandMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <CommandMenu open={menuOpen} initialQuery={menuQuery} onClose={() => setMenuOpen(false)} />
     </Container>
   );
 }

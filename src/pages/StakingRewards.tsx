@@ -17,6 +17,7 @@ import ScopeBar from "components/ScopeBar";
 import StatsRow, { Stat } from "components/StatsRow";
 import { BarAmount } from "components/TableCells";
 import { PROGRAMS } from "consts/programs";
+import { useKept } from "hooks/useKept";
 import { useScope } from "hooks/useScope";
 import { StakingData, StakingMonthBucket, useStakingRewards } from "hooks/useStakingRewards";
 import { walletPath } from "utils/address";
@@ -24,8 +25,10 @@ import {
   downloadBlob,
   formatDuration,
   formatMonthLabel,
+  monthSearchText,
   formatMonthsStat,
   formatPNK,
+  listMonths,
   monthSpan,
   monthsInLabel,
   toPnkNumber,
@@ -61,7 +64,7 @@ function summaryRows(data: StakingData): Row[] {
 
 // The figures above a recipient table: all time, or one month.
 function scopeStats(month: string | null, data: StakingData): Stat[] {
-  let first: Stat;
+  let first: Stat[] = [];
   let recipients: number;
   let mainnet = 0n;
   let gnosis = 0n;
@@ -71,13 +74,8 @@ function scopeStats(month: string | null, data: StakingData): Stat[] {
     // on the page (badge, overview, table footer) is a distribution count —
     // a calendar-month count here would read as an off-by-one typo next to
     // the badge. The calendar span goes in the "(over ...)" suffix instead.
-    first = {
-      label: "Months",
-      value: formatMonthsStat(
-        data.months.length,
-        data.months.length > 0 ? monthSpan(data.months[data.months.length - 1], data.months[0]) : null
-      ),
-    };
+    const span = data.months.length > 0 ? monthSpan(data.months[data.months.length - 1], data.months[0]) : null;
+    first = [{ label: "Months", value: formatMonthsStat(data.months.length, span) }];
     recipients = Object.keys(data.grandTotals).length;
     for (const totals of Object.values(data.grandTotals)) {
       mainnet += totals.mainnet;
@@ -85,13 +83,12 @@ function scopeStats(month: string | null, data: StakingData): Stat[] {
     }
   } else {
     const bucket = data.monthData[month] ?? { mainnet: {}, gnosis: {} };
-    first = { label: "Month", value: formatMonthLabel(month) };
     recipients = new Set([...Object.keys(bucket.mainnet), ...Object.keys(bucket.gnosis)]).size;
     for (const amount of Object.values(bucket.mainnet)) mainnet += amount;
     for (const amount of Object.values(bucket.gnosis)) gnosis += amount;
   }
   return [
-    first,
+    ...first,
     { label: "Recipients", value: recipients.toLocaleString() },
     { label: "Mainnet rewards", value: `${formatPNK(mainnet)} PNK` },
     { label: "Gnosis rewards", value: `${formatPNK(gnosis)} PNK` },
@@ -111,7 +108,7 @@ function monthlyRows(data: StakingData): Row[] {
   });
 }
 
-const monthSearchText = (row: Row) => `${row.Month} ${formatMonthLabel(String(row.Month))}`;
+const rowSearchText = (row: Row) => monthSearchText(String(row.Month));
 
 const recipientColumns: Column[] = [
   {
@@ -150,7 +147,9 @@ function exportRows(rows: Row[], sortDescBy: string): Record<string, string | nu
       return typeof va === "bigint" && typeof vb === "bigint" ? (vb < va ? -1 : vb > va ? 1 : 0) : 0;
     })
     .map((row) =>
-      Object.fromEntries(Object.entries(row).map(([key, value]) => [key, typeof value === "bigint" ? toPnkNumber(value) : value]))
+      Object.fromEntries(
+        Object.entries(row).map(([key, value]) => [key, typeof value === "bigint" ? toPnkNumber(value) : value]),
+      ),
     );
 }
 
@@ -162,50 +161,53 @@ function addSheet(XLSX: Xlsx, wb: WorkBook, name: string, rows: Record<string, s
 
 // The spreadsheet library is large and only the export needs it, so it is
 // loaded when someone asks for the file.
-async function downloadXlsx(data: StakingData) {
+async function downloadXlsx(data: StakingData, month: string | null) {
   const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
-  addSheet(
-    XLSX,
-    wb,
-    "Monthly Totals",
-    data.months.map((label) => {
-      const row = monthTotalRow(label, data.monthData[label]);
-      return Object.fromEntries(
-        Object.entries(row).map(([key, value]) => [key, typeof value === "bigint" ? toPnkNumber(value) : value])
-      );
-    }),
-    [14, 18, 18, 18]
-  );
-  addSheet(XLSX, wb, "Summary", exportRows(summaryRows(data), "Total (PNK)"), [44, 20, 20, 20]);
-  for (const label of data.months) {
+  const addMonth = (label: string) => {
     const rows = monthWalletRows(data.monthData[label]);
-    if (rows.length === 0) continue;
-    addSheet(XLSX, wb, label, exportRows(rows, "Total (PNK)"), [44, 18, 18, 18]);
+    if (rows.length > 0) addSheet(XLSX, wb, label, exportRows(rows, "Total (PNK)"), [44, 18, 18, 18]);
+  };
+  if (month !== null) addMonth(month);
+  else {
+    addSheet(
+      XLSX,
+      wb,
+      "Monthly Totals",
+      data.months.map((label) => {
+        const row = monthTotalRow(label, data.monthData[label]);
+        return Object.fromEntries(
+          Object.entries(row).map(([key, value]) => [key, typeof value === "bigint" ? toPnkNumber(value) : value]),
+        );
+      }),
+      [14, 18, 18, 18],
+    );
+    addSheet(XLSX, wb, "Summary", exportRows(summaryRows(data), "Total (PNK)"), [44, 20, 20, 20]);
+    data.months.forEach(addMonth);
   }
   const buffer = XLSX.write(wb, { bookType: "xlsx", type: "array" });
   downloadBlob(
     new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-    "staking-rewards.xlsx"
+    `staking-rewards${month === null ? "" : `-${month.replace(" & ", "-")}`}.xlsx`,
   );
 }
 
 export default function StakingRewards() {
   const theme = useTheme();
   const { phase, progress, errors, data, retry } = useStakingRewards();
-  const { scope, open, explorer } = useScope(data?.months ?? null);
+  const { scope, open, explorer, unknownMonth } = useScope(data?.months ?? null);
   const month = scope.view === "month" ? scope.month : null;
   const isMonths = scope.view === "months";
   // Search survives view switches, held here because the table remounts per
   // view. Two states because one searches addresses and the other months.
-  const [recipientSearch, setRecipientSearch] = useState("");
-  const [monthSearch, setMonthSearch] = useState("");
-  const [exporting, setExporting] = useState(false);
+  const [recipientSearch, setRecipientSearch] = useKept("recipient search", "");
+  const [monthSearch, setMonthSearch] = useKept("month search", "");
+  const [exporting, setExporting] = useState<"idle" | "working" | "failed">("idle");
 
   const months = useMemo(() => (data ? monthlyRows(data) : []), [data]);
   const monthTotals = useMemo(
     () => Object.fromEntries(months.map((row) => [String(row.Month), row["Total (PNK)"] as bigint])),
-    [months]
+    [months],
   );
   const rows = useMemo<Row[]>(() => {
     if (!data || isMonths) return months;
@@ -221,12 +223,14 @@ export default function StakingRewards() {
   const maxTotal = Object.values(monthTotals).reduce((max, total) => (total > max ? total : max), 0n);
   const sum = (key: string) => months.reduce((total, row) => total + (row[key] as bigint), 0n);
 
-  async function exportAll(from: StakingData) {
-    setExporting(true);
+  // The open month, or everything.
+  async function exportFile(from: StakingData) {
+    setExporting("working");
     try {
-      await downloadXlsx(from);
-    } finally {
-      setExporting(false);
+      await downloadXlsx(from, month);
+      setExporting("idle");
+    } catch {
+      setExporting("failed");
     }
   }
 
@@ -237,25 +241,33 @@ export default function StakingRewards() {
         badge={phase === "done" ? badge : undefined}
         description={
           <>
-            Jurors who <strong>stake PNK in Kleros Court</strong> earn monthly rewards on top of arbitration fees, split
-            in proportion to each juror's stake. They are paid in PNK on Ethereum Mainnet and Gnosis, and read here from
-            the merkle-drop snapshots the court publishes to IPFS.
+            Jurors who <strong>stake PNK in Kleros Court</strong> earn a monthly reward in proportion to their stake, on
+            Ethereum Mainnet and Gnosis.
           </>
         }
       />
 
-      {phase === "fetching" && <FetchProgress title="Reading every distribution from IPFS" progress={progress} unit="snapshots" />}
+      {phase === "fetching" && (
+        <FetchProgress title="Reading every distribution from IPFS" progress={progress} unit="snapshots" />
+      )}
       {phase === "error" && <ErrorState message={errors[0]} onRetry={retry} />}
 
       {phase === "done" && data && (
         <>
           {errors.length > 0 && (
             <Notice tone="error" onRetry={retry}>
-              <b>Some rewards are missing.</b> {errors.length} snapshot{errors.length > 1 ? "s" : ""} didn't load, so the
-              totals below leave {errors.length > 1 ? "them" : "it"} out.
+              <b>Some rewards are missing.</b> {listMonths(data.missing)} didn't fully load, so the totals below are too
+              low.
             </Notice>
           )}
-          <StakingOverview data={data} month={month ?? undefined} onSelect={(label) => open({ view: "month", month: label })} />
+          {unknownMonth !== null && (
+            <Notice>No Staking rewards for {formatMonthLabel(unknownMonth)}. Showing all months.</Notice>
+          )}
+          <StakingOverview
+            data={data}
+            month={month ?? undefined}
+            onSelect={(label) => open({ view: "month", month: label })}
+          />
           <div ref={explorer}>
             <ScopeBar
               scope={scope}
@@ -263,12 +275,18 @@ export default function StakingRewards() {
               color={theme.staking}
               onOpen={open}
               actions={
-                <SecondaryButton type="button" onClick={() => exportAll(data)} disabled={exporting}>
-                  <DownloadIcon /> {exporting ? "Preparing…" : "XLSX"}
+                <SecondaryButton type="button" onClick={() => exportFile(data)} disabled={exporting === "working"}>
+                  <DownloadIcon />{" "}
+                  {exporting === "working" ? "Preparing…" : month === null ? "XLSX, all months" : "XLSX"}
                 </SecondaryButton>
               }
             />
           </div>
+          {exporting === "failed" && (
+            <Notice tone="error" onRetry={() => exportFile(data)}>
+              The spreadsheet couldn't be made. Check your connection and try again.
+            </Notice>
+          )}
           {!isMonths && <StatsRow stats={scopeStats(month, data)} />}
           <RewardsTable
             key={month ?? scope.view}
@@ -278,7 +296,7 @@ export default function StakingRewards() {
             defaultSortKey={isMonths ? "Month" : undefined}
             noun={isMonths ? ["distribution", "distributions"] : ["recipient", "recipients"]}
             searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
-            searchText={isMonths ? monthSearchText : undefined}
+            searchText={isMonths ? rowSearchText : undefined}
             search={isMonths ? monthSearch : recipientSearch}
             onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
             // "Distributions", not "months": the combined Jan & Feb 2021 row is

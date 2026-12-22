@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import styled, { useTheme } from "styled-components";
 
 import { AddressLabel, CopyButton } from "components/Address";
@@ -10,11 +10,11 @@ import { DownloadIcon } from "components/Icons";
 import Notice from "components/Notice";
 import { CurateOverview } from "components/overview/CurateOverview";
 import PageHeader from "components/PageHeader";
-import { Foot, Muted } from "components/Panel";
+import { Foot } from "components/Panel";
 import RewardsTable, { Column, Row } from "components/RewardsTable";
 import ScopeBar from "components/ScopeBar";
 import StatsRow, { Stat } from "components/StatsRow";
-import { BarAmount, HeatVal, makeHeat } from "components/TableCells";
+import { BarAmount } from "components/TableCells";
 import { PROGRAMS } from "consts/programs";
 import {
   CurateData,
@@ -25,6 +25,7 @@ import {
   sumLines,
   useCurateRewards,
 } from "hooks/useCurateRewards";
+import { useKept } from "hooks/useKept";
 import { useScope } from "hooks/useScope";
 import { walletPath } from "utils/address";
 import { AtqSplit, atqCells, monthAtqSplit, shownAtqSplit } from "utils/curateAtq";
@@ -32,27 +33,19 @@ import {
   downloadBlob,
   formatDuration,
   formatMonthLabel,
+  monthSearchText,
   formatMonthsStat,
   formatPNK,
+  listMonths,
   monthSpan,
   toCsv,
-  toPnkNumber,
   toWei,
 } from "utils/format";
 
 // ATQ that cannot be split into submissions and removals: one amount for both
-// ATQ columns, drawn as a band across them with its number centered, so it
-// never reads as either column's.
-const BothBand = styled.span`
-  display: block;
-  padding: 1px 10px;
-  border: 1px solid ${({ theme }) => theme.lineStrong};
-  border-radius: 6px;
-  text-align: center;
-`;
-
+// ATQ columns, named in front of the number so it never reads as either column's.
 const BothNote = styled.span`
-  margin-right: 8px;
+  margin-right: 10px;
   font-size: 12px;
   font-weight: 400;
   color: ${({ theme }) => theme.textFaint};
@@ -63,29 +56,14 @@ const NOT_SPLIT_TITLE =
 
 function AtqNotSplit({ amount }: { amount: bigint }) {
   return (
-    <BothBand title={NOT_SPLIT_TITLE}>
+    <span title={NOT_SPLIT_TITLE}>
       <BothNote>submissions + removals</BothNote>
       <Amount wei={amount} />
-    </BothBand>
+    </span>
   );
 }
 
-const HeatKey = styled(Muted)`
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  span {
-    display: flex;
-  }
-
-  i {
-    width: 16px;
-    height: 10px;
-  }
-`;
-
-const monthSearchText = (row: Row) => `${row.month} ${formatMonthLabel(String(row.month))}`;
+const rowSearchText = (row: Row) => monthSearchText(String(row.month));
 
 function walletRows(snapshot: CurateSnapshot, atqSplit: Record<string, AtqSplit> | null): Row[] {
   return Object.entries(snapshot.recipients ?? {}).map(([addr, recipient]) => {
@@ -240,7 +218,6 @@ function periodStats(month: string, data: CurateData): Stat[] {
   const submissions = toWei(totals.submissions);
   const entries = countTotalEntries(snapshot);
   return [
-    { label: "Month", value: formatMonthLabel(month) },
     { label: "Recipients", value: Object.keys(snapshot.recipients ?? {}).length.toLocaleString() },
     {
       label: "Entries",
@@ -282,13 +259,11 @@ function walletColumns(atqSplit: boolean): Column[] {
   ];
 }
 
-// Month-by-month columns: dimmed zeros, a single-hue heat wash
-// on the per-submission average, and a proportional bar beside the total.
+// Month-by-month columns, with a proportional bar beside the total.
 // ATQ is two columns, submissions and removals; a month whose ATQ cannot be
 // split shows it once across both, and so does the footer when the all-time
 // ATQ cannot be split (atqFooterSplit false).
 function monthlyColumns(
-  heat: (value: number) => string,
   maxTotal: bigint,
   color: string,
   atqFooterSplit: boolean
@@ -322,9 +297,7 @@ function monthlyColumns(
         (row.avgSubmission as bigint) < 0n ? (
           "—"
         ) : (
-          <HeatVal $bg={heat(toPnkNumber(row.avgSubmission as bigint))}>
-            <Amount wei={row.avgSubmission as bigint} />
-          </HeatVal>
+          <Amount wei={row.avgSubmission as bigint} />
         ),
     },
     {
@@ -340,13 +313,13 @@ export default function CurateRewards() {
   const theme = useTheme();
   const { phase, progress, errors, data, retry } = useCurateRewards();
   const labels = useMemo(() => data?.periods.map((period) => period.label) ?? null, [data]);
-  const { scope, open, explorer } = useScope(labels);
+  const { scope, open, explorer, unknownMonth } = useScope(labels);
   const month = scope.view === "month" ? scope.month : null;
   const isMonths = scope.view === "months";
   // Search survives view switches, held here because the table remounts per
   // view. Two states because one searches addresses and the other months.
-  const [recipientSearch, setRecipientSearch] = useState("");
-  const [monthSearch, setMonthSearch] = useState("");
+  const [recipientSearch, setRecipientSearch] = useKept("recipient search", "");
+  const [monthSearch, setMonthSearch] = useKept("month search", "");
 
   const monthTotals = useMemo(
     () => Object.fromEntries((data?.periods ?? []).map((p) => [p.label, toWei(p.snapshot.totals?.total)])),
@@ -367,12 +340,9 @@ export default function CurateRewards() {
     return walletRows(data.periods.find((p) => p.label === month)?.snapshot ?? {}, openMonthAtq);
   }, [data, month, isMonths, openMonthAtq]);
 
-  // Heat scale over the per-submission averages and bar scale over the month
-  // totals — computed on the monthly rows, consumed by the table renders.
+  // The bar scale over the month totals, and the totals row.
   const monthly = useMemo(() => {
     if (!data || !isMonths) return null;
-    const perSub = rows.filter((r) => (r.avgSubmission as bigint) >= 0n).map((r) => toPnkNumber(r.avgSubmission as bigint));
-    const heat = makeHeat(Math.min(...perSub, Infinity), Math.max(...perSub, -Infinity), theme.curate);
     let maxTotal = 0n;
     let entriesSum = 0;
     let entriesExact = true;
@@ -414,8 +384,8 @@ export default function CurateRewards() {
       overallAvg === null ? "—" : <Amount key="overallAvg" wei={overallAvg} />,
       <Amount key="tot" wei={tot} />,
     ];
-    return { heat, maxTotal, footer, atqSplitAllTime: atqSplit !== null };
-  }, [data, isMonths, rows, theme]);
+    return { maxTotal, footer, atqSplitAllTime: atqSplit !== null };
+  }, [data, isMonths]);
 
   function downloadCsv() {
     // The ATQ split columns follow the table: always on Monthly Totals (empty
@@ -464,10 +434,8 @@ export default function CurateRewards() {
         badge={phase === "done" ? badge : undefined}
         description={
           <>
-            Kleros Curate pays independent contributors to build and maintain public registries of{" "}
-            <strong>address tags, tokens and domains</strong>: the datasets wallets and explorers use to tell users what
-            they are signing. Contributors submit entries, anyone can challenge them, and only entries that survive
-            review are paid, monthly, in PNK on Gnosis.
+            Contributors who keep the public registries of <strong>address tags, tokens and domains</strong> accurate are
+            paid monthly for every entry that survives review, on Gnosis.
           </>
         }
       />
@@ -479,9 +447,11 @@ export default function CurateRewards() {
         <>
           {errors.length > 0 && (
             <Notice tone="error" onRetry={retry}>
-              <b>Some rewards are missing.</b> {errors.length} month{errors.length > 1 ? "s" : ""} didn't load, so the
-              totals below leave {errors.length > 1 ? "them" : "it"} out.
+              <b>Some rewards are missing.</b> {listMonths(data.missing)} didn't fully load, so the totals below are too low.
             </Notice>
+          )}
+          {unknownMonth !== null && (
+            <Notice>No Curate rewards for {formatMonthLabel(unknownMonth)}. Showing all months.</Notice>
           )}
           <CurateOverview data={data} month={month ?? undefined} onSelect={(label) => open({ view: "month", month: label })} />
           <div ref={explorer}>
@@ -503,30 +473,17 @@ export default function CurateRewards() {
             caption={isMonths ? "Curate rewards by month" : "Curate rewards by recipient"}
             columns={
               isMonths && monthly
-                ? monthlyColumns(monthly.heat.at, monthly.maxTotal, theme.curate, monthly.atqSplitAllTime)
+                ? monthlyColumns(monthly.maxTotal, theme.curate, monthly.atqSplitAllTime)
                 : walletColumns(openMonthAtq !== null)
             }
             rows={rows}
             defaultSortKey={isMonths ? "month" : undefined}
             noun={isMonths ? ["month", "months"] : ["recipient", "recipients"]}
             searchPlaceholder={isMonths ? "Search months, like Nov 2026" : "Search by wallet address"}
-            searchText={isMonths ? monthSearchText : undefined}
+            searchText={isMonths ? rowSearchText : undefined}
             search={isMonths ? monthSearch : recipientSearch}
             onSearchChange={isMonths ? setMonthSearch : setRecipientSearch}
             footer={isMonths && monthly ? monthly.footer : undefined}
-            aside={
-              isMonths && monthly ? (
-                <HeatKey>
-                  Average per submission: lower
-                  <span>
-                    {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-                      <i key={t} style={{ background: monthly.heat.atT(t) }} />
-                    ))}
-                  </span>
-                  higher
-                </HeatKey>
-              ) : undefined
-            }
             rowHref={(row) =>
               isMonths ? `/curate?month=${encodeURIComponent(String(row.month))}` : walletPath(String(row.addr))
             }

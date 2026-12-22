@@ -32,6 +32,13 @@ const Button = styled.button`
   color: ${({ theme }) => theme.textFaint};
   transition: color 0.15s ease, background 0.15s ease;
 
+  /* A finger needs more than the icon. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+
   &:hover {
     color: ${({ theme }) => theme.text};
     background: ${({ theme }) => theme.active};

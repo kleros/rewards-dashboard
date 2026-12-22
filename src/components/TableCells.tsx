@@ -1,21 +1,11 @@
 import styled from "styled-components";
 
-import { hexToRgba } from "components/charts/utils";
 import { NARROW } from "styles/global";
 import { formatPNK, toPnkNumber } from "utils/format";
 
 import Amount from "./Amount";
 
-// In-table data marks for the month-by-month tables: a single-hue heat wash
-// behind per-entry averages, and a proportional bar beside the month total.
-
-export const HeatVal = styled.span<{ $bg: string }>`
-  display: inline-block;
-  padding: 2px 8px;
-  margin-right: -8px;
-  border-radius: 5px;
-  background: ${({ $bg }) => $bg};
-`;
+// The one data mark in the month tables: a proportional bar beside the total.
 
 const BAR_MAX_WIDTH = 72;
 
@@ -36,9 +26,10 @@ const Wrap = styled.div`
     display: block;
     width: var(--share);
     min-width: 2px;
-    height: 8px;
-    border-radius: 0 4px 4px 0;
+    height: 6px;
+    border-radius: 0 3px 3px 0;
     background: var(--color);
+    opacity: 0.6;
   }
 
   /* As wide as the largest amount, so every bar starts at the same place. */
@@ -75,20 +66,4 @@ export function BarAmount({ wei, max, color }: { wei: bigint; max: bigint; color
       </span>
     </Wrap>
   );
-}
-
-export interface HeatScaleFn {
-  at: (value: number) => string;
-  atT: (t: number) => string; // normalized 0..1, for the ramp legend
-}
-
-// Sequential single-hue scale, light -> dark via alpha over the surface. The
-// 0.6 exponent stretches the low end so early months don't all read as blank.
-export function makeHeat(min: number, max: number, hex: string): HeatScaleFn {
-  const range = max - min;
-  const atT = (t: number) => hexToRgba(hex, 0.05 + Math.pow(Math.min(1, Math.max(0, t)), 0.6) * 0.33);
-  return {
-    atT,
-    at: (value) => atT(range > 0 ? (value - min) / range : 0),
-  };
 }

@@ -3,7 +3,7 @@ import styled from "styled-components";
 
 import TimelineChart, { ChartLegend, TimelinePoint, TimelineSeries } from "components/charts/TimelineChart";
 import { Headline, Label, Meter, Panel, PanelBody, PanelHead, Prose } from "components/Panel";
-import { formatMonthLabel, formatPNKWhole } from "utils/format";
+import { formatMonthLabel, formatPNKWhole, formatStart } from "utils/format";
 
 // The overview every program page opens with: one headline figure and what it
 // means, the monthly timeline, and the supporting facts.
@@ -32,6 +32,16 @@ const Latest = styled.div`
   }
 `;
 
+// "6% less than Oct 2026", for a payout next to the one before it.
+export function change(now: number, before: number, beforeLabel: string): string {
+  const percent = before > 0 ? Math.round((now / before - 1) * 100) : null;
+  if (percent === null) return "";
+  const month = formatMonthLabel(beforeLabel);
+  return percent === 0 ? `, about the same as ${month}` : `, ${Math.abs(percent)}% ${percent > 0 ? "more" : "less"} than ${month}`;
+}
+
+export const NOT_LOADED = "didn't load";
+
 interface TimelineProps {
   points: TimelinePoint[];
   series: TimelineSeries[];
@@ -40,17 +50,17 @@ interface TimelineProps {
 }
 
 const range = (points: TimelinePoint[]) =>
-  `${formatMonthLabel(points[0].label)} to ${formatMonthLabel(points[points.length - 1].label)}`;
+  `${formatStart(points[0].label)} to ${formatMonthLabel(points[points.length - 1].label)}`;
 
 interface OverviewProps extends TimelineProps {
   label: string;
-  wei: bigint;
+  value: string; // PNK
   latest: ReactNode;
   note: ReactNode;
   facts: ReactNode;
 }
 
-export function Overview({ label, wei, latest, note, facts, points, series, title, onSelect }: OverviewProps) {
+export function Overview({ label, value, latest, note, facts, points, series, title, onSelect }: OverviewProps) {
   return (
     <Panel>
       <PanelBody>
@@ -58,7 +68,7 @@ export function Overview({ label, wei, latest, note, facts, points, series, titl
           <div>
             <Label>{label}</Label>
             <Headline>
-              {formatPNKWhole(wei)}
+              {value}
               <small>PNK</small>
             </Headline>
             <Latest>{latest}</Latest>
@@ -105,7 +115,7 @@ export function MonthStrip({ points, series, title, selected, onSelect }: Timeli
 }
 
 interface SupplyFactProps {
-  totalWei?: bigint; // leads the fact, unless the page's headline already is this figure
+  totalWei: bigint;
   supplyPct: number;
   supplyWei: bigint;
   duration: string | null;
@@ -115,16 +125,10 @@ interface SupplyFactProps {
 export function SupplyFact({ totalWei, supplyPct, supplyWei, duration, color }: SupplyFactProps) {
   return (
     <div>
-      <dt>{totalWei === undefined ? "Share of PNK supply" : "Paid to date"}</dt>
+      <dt>Paid to date</dt>
       <dd>
-        {totalWei === undefined ? (
-          `${supplyPct}%`
-        ) : (
-          <>
-            {formatPNKWhole(totalWei)}
-            <small>PNK</small>
-          </>
-        )}
+        {formatPNKWhole(totalWei)}
+        <small>PNK</small>
       </dd>
       <dd>
         <Meter $pct={supplyPct} $color={color} />

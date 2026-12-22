@@ -11,7 +11,8 @@ export function useMeasuredWidth(): [RefObject<HTMLDivElement>, number] {
     if (!el) return;
     const observer = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width ?? 0;
-      setWidth((prev) => (Math.abs(prev - w) < 1 ? prev : w));
+      // No width means hidden for a moment, not a chart to take down.
+      setWidth((prev) => (w === 0 || Math.abs(prev - w) < 1 ? prev : w));
     });
     observer.observe(el);
     return () => observer.disconnect();

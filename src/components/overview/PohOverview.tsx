@@ -6,10 +6,10 @@ import { fmtCompact, fmtWhole } from "components/charts/utils";
 import { Facts, Pair, Panel, PanelBody, Prose } from "components/Panel";
 import { usePnkTotalSupply } from "hooks/usePnkTotalSupply";
 import { PohData } from "hooks/usePohRewards";
-import { formatDuration, formatMonthLabel, formatPNKWhole, monthSpan, toPnkNumber } from "utils/format";
+import { formatDuration, formatMonthLabel, formatPNKWhole, isRunningMonth, monthSpan, toPnkNumber } from "utils/format";
 import { countHumans, sumAmounts } from "utils/pohRewards";
 
-import { MonthStrip, Overview, SupplyFact } from "./OverviewSections";
+import { change, MonthStrip, Overview, SupplyFact } from "./OverviewSections";
 
 interface MonthRow {
   label: string;
@@ -87,7 +87,10 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
 
   const first = m.ascending[0];
   const latest = m.ascending[m.ascending.length - 1];
+  const previous = m.ascending[m.ascending.length - 2];
   const hasBonus = m.bonuses > 0;
+  // Claims come in live, so the current month is still filling up.
+  const running = isRunningMonth(latest.label);
 
   // With no stake bonus loaded the airdrop is the only series, and the chart
   // title names it.
@@ -96,14 +99,16 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
     series: hasBonus
       ? [
           { name: "Airdrop claims", color: theme.poh },
-          { name: "Stake bonus", color: theme.seriesB },
+          { name: "Stake bonus", color: theme.staking },
         ]
       : [{ name: "Airdrop claims", color: theme.poh }],
     points: m.ascending.map(
       (row): TimelinePoint => ({
         label: row.label,
         values: hasBonus ? [row.airdrop, row.stakeBonus] : [row.airdrop],
+        partial: isRunningMonth(row.label),
         note:
+          (isRunningMonth(row.label) ? "so far: " : "") +
           `${row.claims.toLocaleString()} claims` +
           (row.bonuses > 0 ? `, ${row.bonuses.toLocaleString()} bonus${row.bonuses === 1 ? "" : "es"}` : ""),
       })
@@ -116,54 +121,57 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
     <>
       <Overview
         {...timeline}
-        label="Paid to date"
-        wei={m.totalWei}
+        label={`Paid for ${formatMonthLabel(latest.label)}${running ? ", so far" : ""}`}
+        value={fmtWhole(latest.total)}
         latest={
           <>
-            {formatMonthLabel(latest.label)} rewarded <b>{latest.humans.toLocaleString()} humans</b> with{" "}
-            <b>{fmtWhole(latest.total)} PNK</b>.
+            To <b>{latest.humans.toLocaleString()} humans</b>
+            {previous &&
+              (running ? (
+                <>
+                  . {formatMonthLabel(previous.label)} paid {fmtWhole(previous.total)} PNK to{" "}
+                  {previous.humans.toLocaleString()}
+                </>
+              ) : (
+                change(latest.total, previous.total, previous.label)
+              ))}
+            .
           </>
         }
         note={
           <>
-            Every registered human in Proof of Humanity v2 can claim{" "}
+            A claim pays{" "}
             <b>
-              once: {m.uniformAmount ? "a fixed" : "on average"} {formatPNKWhole(m.perClaimWei)} PNK
+              {m.uniformAmount ? "" : "on average "}
+              {formatPNKWhole(m.perClaimWei)} PNK
             </b>
-            , paid on Gnosis the moment they claim.
+            , once per human.
             {hasBonus && (
               <>
                 {" "}
-                Keeping at least 1,200 PNK staked in the Humanity court for six months earns{" "}
+                The stake bonus adds{" "}
                 <b>
                   {m.uniformBonus ? "" : "on average "}
-                  {formatPNKWhole(m.perBonusWei)} PNK more
-                </b>
-                .
+                  {formatPNKWhole(m.perBonusWei)} PNK
+                </b>{" "}
+                for keeping PNK staked for six months.
               </>
-            )}{" "}
-            Each column is humans choosing to claim that month
-            {hasBonus ? ", plus the stake bonuses whose six months ended in it" : ""}.
+            )}
           </>
         }
         facts={
           <Facts>
+            <SupplyFact
+              totalWei={m.totalWei}
+              supplyPct={m.supplyPct}
+              supplyWei={m.supplyWei}
+              duration={m.duration}
+              color={theme.poh}
+            />
             <div>
               <dt>Humans who claimed</dt>
               <dd>{m.claims.toLocaleString()}</dd>
               <dd>Since {formatMonthLabel(first.label)}. One claim per registered human, ever.</dd>
-            </div>
-            <div>
-              <dt>{m.uniformAmount ? "Paid for every claim" : "Average per claim"}</dt>
-              <dd>
-                {formatPNKWhole(m.perClaimWei)}
-                <small>PNK</small>
-              </dd>
-              <dd>
-                {m.uniformAmount
-                  ? "The same amount whether someone claims first or last."
-                  : "Across all claims to date."}
-              </dd>
             </div>
             {hasBonus && m.firstPaidMonth !== null && (
               <div>
@@ -175,14 +183,13 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
                 </dd>
               </div>
             )}
-            <SupplyFact supplyPct={m.supplyPct} supplyWei={m.supplyWei} duration={m.duration} color={theme.poh} />
           </Facts>
         }
       />
 
       <Panel>
         <PanelBody>
-          <h2 style={{ fontSize: 20, marginBottom: 8 }}>
+          <h2 style={{ fontSize: 19, marginBottom: 8 }}>
             {m.claims.toLocaleString()} humans in {m.months} month{m.months === 1 ? "" : "s"}. One claim each.
           </h2>
           <Prose>
@@ -200,7 +207,12 @@ export function PohOverview({ data, month, onSelect }: PohOverviewProps) {
               </figcaption>
               <TimelineChart
                 name="Humans claiming"
-                points={m.ascending.map((row) => ({ label: row.label, values: [row.claims] }))}
+                points={m.ascending.map((row) => ({
+                  label: row.label,
+                  values: [row.claims],
+                  partial: isRunningMonth(row.label),
+                  note: isRunningMonth(row.label) ? "so far" : undefined,
+                }))}
                 series={[{ name: "Claims", color: theme.poh }]}
                 height={170}
                 onSelect={onSelect}

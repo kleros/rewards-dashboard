@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo } from "react";
+import { Fragment, memo, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import styled, { useTheme } from "styled-components";
 
@@ -16,11 +16,21 @@ import TagAddress from "components/TagAddress";
 import WalletSearch from "components/WalletSearch";
 import { PAID_PROGRAMS, PaidProgramId, PROGRAMS } from "consts/programs";
 import { useCurateRewards } from "hooks/useCurateRewards";
+import { useSnapshotWallets } from "hooks/usePaidWallets";
 import { usePohRewards } from "hooks/usePohRewards";
 import { useStakingRewards } from "hooks/useStakingRewards";
 import { NARROW } from "styles/global";
 import { isAddress, rememberWallet } from "utils/address";
-import { downloadBlob, formatMonthLabel, formatPNKWhole, shortAddress, toCsv, toPnkNumber } from "utils/format";
+import {
+  downloadBlob,
+  formatMonthLabel,
+  formatPNK,
+  formatPNKWhole,
+  formatStart,
+  shortAddress,
+  toCsv,
+  toPnkNumber,
+} from "utils/format";
 import type { ProgressState } from "utils/fetchSnapshots";
 import type { Phase } from "utils/resource";
 import { mergeTimelines } from "utils/timeline";
@@ -258,6 +268,12 @@ const Lookup = styled.section`
   }
 `;
 
+const More = styled.div`
+  padding: 12px 24px;
+  background: ${({ theme }) => theme.canvas};
+  border-top: 1px solid ${({ theme }) => theme.line};
+`;
+
 function LineDetail({ line }: { line: WalletLine }) {
   const parts = [
     line.source,
@@ -281,9 +297,26 @@ function LineDetail({ line }: { line: WalletLine }) {
   );
 }
 
-function MonthBlock({ month, open }: { month: WalletMonth; open: boolean }) {
+const FIRST_LINES = 20;
+
+// How many payments of each kind a month has, and what they add up to.
+function kindTotals(lines: WalletLine[]) {
+  const kinds = new Map<string, { count: number; amount: bigint }>();
+  for (const { kind, amount } of lines) {
+    const sum = kinds.get(kind) ?? { count: 0, amount: 0n };
+    kinds.set(kind, { count: sum.count + 1, amount: sum.amount + amount });
+  }
+  return [...kinds];
+}
+
+// A month's payments are only drawn once it is opened: some wallets were paid
+// for more than a thousand entries.
+function MonthBlock({ month, startOpen }: { month: WalletMonth; startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  const [all, setAll] = useState(false);
+  const kinds = kindTotals(month.lines);
   return (
-    <Month open={open}>
+    <Month open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         <ChevronRight size={14} />
         <b>{formatMonthLabel(month.label)}</b>
@@ -294,26 +327,48 @@ function MonthBlock({ month, open }: { month: WalletMonth; open: boolean }) {
           <Amount wei={month.total} />
         </span>
       </summary>
-      <Lines aria-label={`Payments for ${formatMonthLabel(month.label)}`}>
-        <tbody>
-          {month.lines.map((line, i) => (
-            <tr key={i}>
-              <td>{line.kind}</td>
-              <td>
-                <LineDetail line={line} />
-              </td>
-              <td>
-                <Amount wei={line.amount} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </Lines>
+      {open && (
+        <Lines aria-label={`Payments for ${formatMonthLabel(month.label)}`}>
+          <tbody>
+            {kinds.length > 1 &&
+              month.lines.length > 4 &&
+              kinds.map(([kind, { count, amount }]) => (
+                <tr key={kind}>
+                  <td>{kind}</td>
+                  <td>
+                    {count.toLocaleString()} payment{count === 1 ? "" : "s"} together
+                  </td>
+                  <td>
+                    <Amount wei={amount} />
+                  </td>
+                </tr>
+              ))}
+            {(all ? month.lines : month.lines.slice(0, FIRST_LINES)).map((line, i) => (
+              <tr key={i}>
+                <td>{line.kind}</td>
+                <td>
+                  <LineDetail line={line} />
+                </td>
+                <td>
+                  <Amount wei={line.amount} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Lines>
+      )}
+      {open && !all && month.lines.length > FIRST_LINES && (
+        <More>
+          <SecondaryButton type="button" onClick={() => setAll(true)}>
+            Show all {month.lines.length.toLocaleString()} payments
+          </SecondaryButton>
+        </More>
+      )}
     </Month>
   );
 }
 
-function ProgramHistory({ program }: { program: WalletProgram }) {
+const ProgramHistory = memo(function ProgramHistory({ program }: { program: WalletProgram }) {
   const theme = useTheme();
   const { name, path, solid } = PROGRAMS[program.program];
   return (
@@ -333,11 +388,11 @@ function ProgramHistory({ program }: { program: WalletProgram }) {
         <span>{formatPNKWhole(program.total)} PNK</span>
       </ProgramHead>
       {program.months.map((month, i) => (
-        <MonthBlock key={month.label} month={month} open={i === 0 && month.lines.length <= 12} />
+        <MonthBlock key={month.label} month={month} startOpen={i === 0 && month.lines.length <= 12} />
       ))}
     </Panel>
   );
-}
+});
 
 interface Loading {
   phase: Phase;
@@ -346,6 +401,8 @@ interface Loading {
   wallet: WalletProgram | null;
   retry: () => void;
 }
+
+const NOT_PAID: Pick<Loading, "phase" | "errors" | "wallet"> = { phase: "done", errors: [], wallet: null };
 
 function SplitItem({ id, state }: { id: PaidProgramId; state: Loading }) {
   const theme = useTheme();
@@ -395,8 +452,15 @@ function SplitItem({ id, state }: { id: PaidProgramId; state: Loading }) {
 function WalletProfile({ address }: { address: string }) {
   useTitle(shortAddress(address));
   const theme = useTheme();
-  const staking = useStakingRewards();
-  const curate = useCurateRewards();
+  // Reading a wallet's months means downloading a program's every snapshot, so
+  // first check the short list of who it paid. Unless the list is complete, a
+  // wallet that isn't on it is looked up in the snapshots all the same.
+  const known = useSnapshotWallets();
+  const listed = known.phase === "done" && known.errors.length === 0 ? known.data : null;
+  const unpaid = (id: "staking" | "curate") => listed !== null && !listed[id].has(address);
+  const look = (id: "staking" | "curate") => known.phase !== "fetching" && !unpaid(id);
+  const staking = useStakingRewards(look("staking"));
+  const curate = useCurateRewards(look("curate"));
   const poh = usePohRewards();
   useEffect(() => rememberWallet(address), [address]);
 
@@ -404,8 +468,8 @@ function WalletProfile({ address }: { address: string }) {
   const curatePaid = useMemo(() => curate.data && curateWallet(curate.data, address), [curate.data, address]);
   const pohPaid = useMemo(() => poh.data && pohWallet(poh.data, address), [poh.data, address]);
   const states: Record<PaidProgramId, Loading> = {
-    staking: { ...staking, wallet: stakingPaid },
-    curate: { ...curate, wallet: curatePaid },
+    staking: unpaid("staking") ? { ...staking, ...NOT_PAID } : { ...staking, wallet: stakingPaid },
+    curate: unpaid("curate") ? { ...curate, ...NOT_PAID } : { ...curate, wallet: curatePaid },
     poh: { ...poh, wallet: pohPaid },
   };
 
@@ -418,15 +482,20 @@ function WalletProfile({ address }: { address: string }) {
 
   const timeline = useMemo(
     () => mergeTimelines([stakingPaid, curatePaid, pohPaid].map(monthlyAmounts)),
-    [stakingPaid, curatePaid, pohPaid]
+    [stakingPaid, curatePaid, pohPaid],
   );
   const series = PAID_PROGRAMS.map((id) => ({ name: PROGRAMS[id].name, color: theme[id] }));
+  const latest = timeline[timeline.length - 1];
+  const neverPaid = !loading && paid.length === 0 && missing.length === 0;
 
   function download() {
-    const names = Object.fromEntries(PAID_PROGRAMS.map((id) => [id, PROGRAMS[id].name])) as Record<PaidProgramId, string>;
+    const names = Object.fromEntries(PAID_PROGRAMS.map((id) => [id, PROGRAMS[id].name])) as Record<
+      PaidProgramId,
+      string
+    >;
     downloadBlob(
       new Blob([toCsv(walletCsv(paid, names))], { type: "text/csv" }),
-      `kleros-rewards-${address}${missing.length > 0 ? "-partial" : ""}.csv`
+      `kleros-rewards-${address}${missing.length > 0 ? "-partial" : ""}.csv`,
     );
   }
 
@@ -462,40 +531,48 @@ function WalletProfile({ address }: { address: string }) {
         </Notice>
       )}
 
-      <Panel>
-        <PanelBody>
-          <Label>{loading ? "Found so far" : "Total rewards"}</Label>
-          <Headline>
-            {formatPNKWhole(total)}
-            <small>PNK</small>
-          </Headline>
-          <Split style={timeline.length < 2 ? { marginBottom: 0 } : undefined}>
-            {PAID_PROGRAMS.map((id) => (
-              <SplitItem key={id} id={id} state={states[id]} />
-            ))}
-          </Split>
-          {timeline.length > 1 && (
-            <>
-              <PanelHead>
-                <Label>
-                  PNK by month, {formatMonthLabel(timeline[0].label)} to{" "}
-                  {formatMonthLabel(timeline[timeline.length - 1].label)}
-                </Label>
-                <ChartLegend series={series.filter((_, k) => timeline.some((point) => point.amounts[k] > 0n))} />
-              </PanelHead>
-              <TimelineChart
-                name="Rewards to this wallet"
-                points={timeline.map(({ label, amounts }) => ({ label, values: amounts.map(toPnkNumber) }))}
-                series={series}
-                height={220}
-                unit="PNK"
-              />
-            </>
-          )}
-        </PanelBody>
-      </Panel>
+      {!neverPaid && (
+        <Panel>
+          <PanelBody>
+            <Label>{loading ? "Found so far" : "Total rewards"}</Label>
+            <Headline>
+              {formatPNKWhole(total)}
+              <small>PNK</small>
+            </Headline>
+            {!loading && latest && (
+              <Label style={{ marginTop: 8 }}>
+                Latest: {formatPNK(latest.amounts.reduce((sum, amount) => sum + amount, 0n))} PNK for{" "}
+                {formatMonthLabel(latest.label)}
+              </Label>
+            )}
+            <Split style={timeline.length < 2 ? { marginBottom: 0 } : undefined}>
+              {PAID_PROGRAMS.map((id) => (
+                <SplitItem key={id} id={id} state={states[id]} />
+              ))}
+            </Split>
+            {timeline.length > 1 && (
+              <>
+                <PanelHead>
+                  <Label>
+                    PNK by month, {formatStart(timeline[0].label)} to{" "}
+                    {formatMonthLabel(timeline[timeline.length - 1].label)}
+                  </Label>
+                  <ChartLegend series={series.filter((_, k) => timeline.some((point) => point.amounts[k] > 0n))} />
+                </PanelHead>
+                <TimelineChart
+                  name="Rewards to this wallet"
+                  points={timeline.map(({ label, amounts }) => ({ label, values: amounts.map(toPnkNumber) }))}
+                  series={series}
+                  height={220}
+                  unit="PNK"
+                />
+              </>
+            )}
+          </PanelBody>
+        </Panel>
+      )}
 
-      {!loading && paid.length === 0 && missing.length === 0 && (
+      {neverPaid && (
         <Notice>
           No rewards found for this address in Staking, Curate or Proof of Humanity. Rewards go to the wallet that
           staked, submitted or claimed, so check any others you use.
@@ -520,8 +597,8 @@ export default function Wallet() {
   return (
     <>
       <h1 style={{ marginBottom: 8, fontSize: 32 }}>That isn't a wallet address</h1>
-      <p style={{ marginBottom: 24 }}>An address is 0x followed by 40 characters. Paste one here to look it up.</p>
-      <WalletSearch autoFocus />
+      <p style={{ marginBottom: 24 }}>An address is 0x followed by 40 characters. Search for the part you have.</p>
+      <WalletSearch query={address} />
     </>
   );
 }

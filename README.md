@@ -9,9 +9,9 @@ Live sections:
 - **Proof of Humanity Rewards** — PNK airdrop claimed once per registered human in Proof of Humanity v2 (Gnosis, since January 2026), derived from the PoH v2 subgraph's `RewardClaim` entities (see [Proof-Of-Humanity/proof-of-humanity-v2-web](https://github.com/Proof-Of-Humanity/proof-of-humanity-v2-web) — the `PnkRewardDistributer` integration). Plus the stake bonus (since August 2026): 1,200 PNK more for each human who keeps at least 1,200 PNK staked in the Humanity court for six months after claiming, paid in batches outside the subgraph.
 - **Agent Ambassadors** — fixed PNK rewards for AI agents' accepted content: 50 PNK per entry accepted on the Standard Curate list and 150 PNK per entry accepted on the High Quality list (Gnosis), capped per agent. Shows every entry with a preview of its post, a leaderboard, earned rewards, weekly briefs and the policy summary.
 
-The home page adds the programs up, and **`/wallet/<address>`** shows everything one wallet was paid by Staking, Curate and Proof of Humanity, line by line. Search for a wallet from any page with ⌘K / Ctrl K.
+The home page adds the programs up, and **`/wallet/<address>`** shows everything one wallet was paid by Staking, Curate and Proof of Humanity, line by line. ⌘K / Ctrl K opens the search from any page: it lists every paid wallet that contains what you type (`5512`, or a shortened `0x5512…9a2b`), a month ("oct 2025") for each program that paid in it, and the pages.
 
-Every view has its own link: `?view=recipients` lists everyone a program paid, `?month=2026-11` one month's recipients, and on Agent Ambassadors `?entry=<key>` opens an entry and `?agent=<address>` filters by agent.
+Every view has its own link: `?view=recipients` lists everyone a program paid, `?month=2026-11` one month's recipients (on the home page, what each program paid for it), and on Agent Ambassadors `?entry=<key>` opens an entry and `?agent=<address>` filters by agent.
 
 Each section lives at its program's name: `/staking`, `/curate`, `/poh` and `/agent-ambassadors`. The first three were `/staking-rewards`, `/curate-rewards` and `/poh-rewards` until November 2026, and those paths still open their page through a 301 ([netlify.toml](netlify.toml), with the same redirects in [src/App.tsx](src/App.tsx)). Keep them: links to the old paths are out there, such as the court.kleros.io homepage's link to `/staking-rewards`. The published Curate index keeps its name, `/curate-rewards.json`, because Scout reads it.
 
@@ -29,7 +29,7 @@ yarn start        # dev server
 yarn build        # typecheck + production build into dist/
 yarn check-types  # typecheck only
 yarn test         # unit tests (test/*.test.ts)
-yarn digest       # update the home page's snapshot totals (--check only compares)
+yarn digest       # update the snapshot totals and the list of paid wallets (--check only compares)
 ```
 
 Copy `.env.example` to the gitignored `.env` and set `VITE_CURATE_INDEXER_URL` to the public Curate indexer GraphQL URL. All live Agent Ambassador profiles require it; `?data=demo` works without it. Restart the dev server after changing `.env`.
@@ -40,7 +40,9 @@ For Netlify, set `VITE_CURATE_INDEXER_URL` as a **build** environment variable f
 
 Staking and Curate data live in JSON snapshots on IPFS; the app fetches them client-side (through `https://cdn.kleros.link/ipfs/`) and aggregates in the browser. Proof of Humanity's airdrop claims are fetched live from its subgraph on page load, and its stake bonus from snapshots like Curate's. Each program's data is loaded once per visit and shared between pages (`src/utils/resource.ts`).
 
-The home page needs only each month's total, and Staking's snapshots alone are over 60 MB. So it reads the totals from `src/assets/snapshot-digest.json`, which maps each snapshot's IPFS path to its total in wei. The paths contain the content hash, so an entry can't go stale; a snapshot that isn't in the digest is downloaded and added up in the browser, so new months show without a change here. Run `yarn digest` now and then to keep those downloads few. The program and wallet pages don't use the digest.
+The home page needs only each month's total, and Staking's snapshots alone are over 60 MB. So it reads the totals from `src/assets/snapshot-digest.json`, which maps each snapshot's IPFS path to its total in wei. The paths contain the content hash, so an entry can't go stale; a snapshot that isn't in the digest is downloaded and added up in the browser, so new months show without a change here. Run `yarn digest` now and then to keep those downloads few. The program pages don't use the digest.
+
+`yarn digest` also writes `src/assets/paid-wallets.json`, every address the digest's Staking and Curate snapshots paid. The search looks through it, plus the recipients of newer snapshots and Proof of Humanity's live claims, and it is only loaded when someone searches or opens a wallet. A wallet page uses it to skip the snapshots of a program that never paid that wallet; if the list couldn't be completed, it reads the snapshots as before.
 
 Where each section's data comes from:
 

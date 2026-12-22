@@ -1,8 +1,9 @@
-import { MouseEvent, ReactNode, useEffect, useMemo, useState } from "react";
+import { MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import styled from "styled-components";
 
 import { PAGE_SIZE } from "consts/index";
+import { useKept } from "hooks/useKept";
 import { useMediaQuery } from "hooks/useMediaQuery";
 import { HEADER_HEIGHT, NARROW, NARROW_QUERY, TABLE_SCROLLS } from "styles/global";
 import { CellValue, Row, layoutSpans, matchesSearch, sortRows, totalSecond } from "utils/table";
@@ -85,7 +86,6 @@ const Card = styled.div`
   border-radius: 14px;
   background: ${({ theme }) => theme.surface};
   border: 1px solid ${({ theme }) => theme.line};
-  box-shadow: ${({ theme }) => theme.shadow};
 `;
 
 // Wide screens let the page scroll so the header row can stick under the app
@@ -94,6 +94,28 @@ const Scroll = styled.div`
   ${TABLE_SCROLLS} {
     overflow-x: auto;
     border-radius: 13px;
+  }
+`;
+
+// A shadow on the right edge while there are columns past it.
+const Edge = styled.div`
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 3;
+    width: 14px;
+    pointer-events: none;
+    border-radius: 0 13px 13px 0;
+    background: linear-gradient(to left, ${({ theme }) => (theme.name === "dark" ? "rgba(0,0,0,.5)" : "rgba(29,25,38,.13)")}, transparent);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  &[data-more="true"]::after {
+    opacity: 1;
   }
 `;
 
@@ -286,6 +308,29 @@ function SortArrow({ ascending }: { ascending: boolean }) {
   );
 }
 
+function useMoreToTheRight() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () =>
+      setMore(
+        getComputedStyle(element).overflowX === "auto" &&
+          element.scrollLeft + element.clientWidth < element.scrollWidth - 2
+      );
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    element.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      element.removeEventListener("scroll", measure);
+    };
+  }, []);
+  return [ref, more] as const;
+}
+
 interface RewardsTableProps {
   caption: string; // names the table for assistive technology
   columns: Column[];
@@ -327,12 +372,12 @@ export default function RewardsTable({
   const navigate = useNavigate();
   const narrow = useMediaQuery(NARROW_QUERY);
   const lastKey = givenColumns[givenColumns.length - 1].key;
-  const [sortKey, setSortKey] = useState(defaultSortKey ?? lastKey);
-  const [sortAsc, setSortAsc] = useState(false);
-  const [internalSearch, setInternalSearch] = useState("");
+  const [sortKey, setSortKey] = useKept(`${caption} sort`, defaultSortKey ?? lastKey);
+  const [sortAsc, setSortAsc] = useKept(`${caption} order`, false);
+  const [internalSearch, setInternalSearch] = useKept(`${caption} search`, "");
   const search = controlledSearch ?? internalSearch;
   const setSearch = onSearchChange ?? setInternalSearch;
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useKept(`${caption} page`, 0);
 
   // The last column is the total. On a phone it moves next to the first, so the
   // number people came for shows without scrolling sideways.
@@ -346,7 +391,15 @@ export default function RewardsTable({
   );
   const sorted = useMemo(() => sortRows(filtered, sortKey, sortAsc), [filtered, sortKey, sortAsc]);
 
-  useEffect(() => setPage(0), [rows, search, sortKey, sortAsc]);
+  // Back to the first page when what is listed changes, but not when it first shows.
+  const listed = useRef([rows, search, sortKey, sortAsc]);
+  useEffect(() => {
+    const now = [rows, search, sortKey, sortAsc];
+    if (now.some((value, i) => value !== listed.current[i])) setPage(0);
+    listed.current = now;
+  }, [rows, search, sortKey, sortAsc, setPage]);
+
+  const [scroller, hasMore] = useMoreToTheRight();
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
@@ -393,7 +446,8 @@ export default function RewardsTable({
         {aside && <Aside>{aside}</Aside>}
       </Controls>
       <Card>
-        <Scroll>
+        <Edge data-more={hasMore}>
+        <Scroll ref={scroller}>
           <Table aria-label={caption}>
             <thead>
               <tr>
@@ -457,6 +511,7 @@ export default function RewardsTable({
             )}
           </Table>
         </Scroll>
+        </Edge>
         {totalPages > 1 && (
           <Pager aria-label="Table pages">
             <span>
