@@ -5,12 +5,8 @@ import { ProgressState } from "utils/fetchSnapshots";
 
 import { Panel } from "./Panel";
 
-const Wrap = styled(Panel)<{ $compact: boolean }>`
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-height: ${({ $compact }) => ($compact ? 0 : 180)}px;
-  padding: ${({ $compact }) => ($compact ? "20px 24px" : "28px")};
+const Wrap = styled(Panel)`
+  padding: 24px 28px;
 `;
 
 const Row = styled.div`
@@ -43,35 +39,13 @@ const Track = styled.div`
   }
 `;
 
-// One tile per file, filled as it arrives.
-const Tiles = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
-  gap: 4px;
-  margin-bottom: 28px;
-
-  i {
-    height: 26px;
-    border-radius: 5px;
-    background: ${({ theme }) => theme.sunken};
-    transition: background 0.4s ease;
-  }
-
-  i[data-done="true"] {
-    background: ${({ theme }) => theme.staking};
-  }
-`;
-
-const FEWEST_TILES = 12; // fewer than this say more as a bar alone
-
 interface FetchProgressProps {
   title: string;
   progress: ProgressState;
   unit?: string; // what is being counted, e.g. "snapshots"
-  compact?: boolean;
 }
 
-export default function FetchProgress({ title, progress, unit = "", compact = false }: FetchProgressProps) {
+export default function FetchProgress({ title, progress, unit = "" }: FetchProgressProps) {
   // Re-render every second so the estimate keeps ticking between files.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -89,14 +63,7 @@ export default function FetchProgress({ title, progress, unit = "", compact = fa
   }
 
   return (
-    <Wrap $compact={compact}>
-      {!compact && total >= FEWEST_TILES && (
-        <Tiles aria-hidden="true">
-          {Array.from({ length: total }, (_, i) => (
-            <i key={i} data-done={i < done} />
-          ))}
-        </Tiles>
-      )}
+    <Wrap>
       <Row>
         <b>{title}</b>
         <span>
