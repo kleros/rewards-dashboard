@@ -14,6 +14,8 @@ import { SearchContext } from "./SearchContext";
 import ProgramLogo from "./ProgramLogo";
 
 const PHONE = "@media (max-width: 860px)";
+// Too narrow for the search button's label beside the site's name.
+const SMALL_PHONE = "@media (max-width: 480px)";
 
 const Container = styled.div`
   min-height: 100vh;
@@ -91,6 +93,7 @@ const Brand = styled(Link)`
   }
 
   i {
+    flex-shrink: 0;
     width: 26px;
     height: 24px;
     background: ${({ theme }) => theme.accent};
@@ -142,6 +145,7 @@ const Search = styled.button`
   border-radius: 10px;
   cursor: pointer;
   font-size: 14px;
+  white-space: nowrap;
   color: ${({ theme }) => theme.textSoft};
   background: ${({ theme }) => theme.surface};
   border: 1px solid ${({ theme }) => theme.lineStrong};
@@ -168,6 +172,24 @@ const Search = styled.button`
       display: none;
     }
   }
+
+  ${SMALL_PHONE} {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    background: none;
+
+    svg {
+      width: 19px;
+      height: 19px;
+    }
+
+    span {
+      display: none;
+    }
+  }
 `;
 
 const ThemeButton = styled.button`
@@ -185,6 +207,12 @@ const ThemeButton = styled.button`
   &:hover {
     color: ${({ theme }) => theme.text};
     background: ${({ theme }) => theme.active};
+  }
+
+  ${SMALL_PHONE} {
+    width: 44px;
+    height: 44px;
+    margin: 0 -10px 0 -8px;
   }
 `;
 
@@ -308,9 +336,9 @@ export default function Layout({ themeName, toggleTheme }: LayoutProps) {
               </NavLink>
             ))}
           </Nav>
-          <Search type="button" onClick={() => openSearch()} aria-keyshortcuts="Meta+K Control+K">
+          <Search type="button" onClick={() => openSearch()} aria-label="Find a wallet" aria-keyshortcuts="Meta+K Control+K">
             <SearchIcon size={15} />
-            Find a wallet
+            <span>Find a wallet</span>
             <kbd>{isMac ? "⌘K" : "Ctrl K"}</kbd>
           </Search>
           <ThemeButton
