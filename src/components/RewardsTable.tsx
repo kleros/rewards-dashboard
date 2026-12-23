@@ -605,8 +605,8 @@ export default function RewardsTable({
           {filtered.length.toLocaleString()} {filtered.length === 1 ? noun[0] : noun[1]}
         </Muted>
         {aside && <Aside>{aside}</Aside>}
-        {(before || after) && pageRows.length > 0 && (
-          <MoreColumns type="button" data-shown={after} onClick={next}>
+        {(before || after) && (
+          <MoreColumns type="button" data-shown={after && pageRows.length > 0} onClick={next}>
             More columns <ChevronRight size={14} />
           </MoreColumns>
         )}
