@@ -409,6 +409,13 @@ const Empty = styled.div`
   text-align: center;
   white-space: normal;
   color: ${({ theme }) => theme.textSoft};
+
+  /* In the middle of what shows, not of all the columns. */
+  ${TABLE_SCROLLS} {
+    position: sticky;
+    left: 0;
+    width: var(--view, 100%);
+  }
 `;
 
 const Pager = styled.nav`
@@ -598,7 +605,7 @@ export default function RewardsTable({
           {filtered.length.toLocaleString()} {filtered.length === 1 ? noun[0] : noun[1]}
         </Muted>
         {aside && <Aside>{aside}</Aside>}
-        {(before || after) && (
+        {(before || after) && pageRows.length > 0 && (
           <MoreColumns type="button" data-shown={after} onClick={next}>
             More columns <ChevronRight size={14} />
           </MoreColumns>
@@ -634,7 +641,7 @@ export default function RewardsTable({
             <tbody>
               {pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={columns.length}>
+                  <td colSpan={columns.length} style={{ padding: 0 }}>
                     <Empty>{rows.length === 0 ? empty : `No ${noun[1]} match “${search.trim()}”.`}</Empty>
                   </td>
                 </tr>

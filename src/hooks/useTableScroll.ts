@@ -5,8 +5,8 @@ import { wholeColumnWidth } from "utils/table";
 
 // What a table that scrolls sideways needs to know: whether it has columns out
 // of sight on either side, how wide each column is, and whether its headings
-// are under the app bar. The scroll offset and the first column's width go to
-// CSS (--scrolled, --pinned), so scrolling draws nothing again.
+// are under the app bar. The scroll offset and the sizes go to CSS (--scrolled,
+// --pinned, --view, --head), so scrolling draws nothing again.
 export function useTableScroll(wholeColumns: boolean, rows: unknown) {
   const edge = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -55,6 +55,7 @@ export function useTableScroll(wholeColumns: boolean, rows: unknown) {
 
     const now = cells.map(width);
     edge.current?.style.setProperty("--pinned", `${now[0]}px`);
+    edge.current?.style.setProperty("--view", `${box.clientWidth}px`);
     edge.current?.style.setProperty("--head", `${cells[0].offsetHeight}px`);
     setWidths((old) => (old.length === now.length && old.every((w, i) => Math.abs(w - now[i]) < 0.1) ? old : now));
     onScroll();
