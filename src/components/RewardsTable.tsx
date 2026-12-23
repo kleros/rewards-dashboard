@@ -292,6 +292,7 @@ const Table = styled.table`
 
     /* A long heading takes two lines, so its column is no wider than its numbers. */
     th {
+      padding-block: 9px;
       white-space: normal;
     }
 
