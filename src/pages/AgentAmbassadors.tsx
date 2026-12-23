@@ -34,7 +34,7 @@ import {
   EntryStatus,
   useAmbassadorEntries,
 } from "hooks/useAmbassadorEntries";
-import { HEADER_HEIGHT } from "styles/global";
+import { HEADER_HEIGHT, NARROW } from "styles/global";
 import { downloadBlob, formatPNK, formatPNKWhole, shortAddress, toCsv } from "utils/format";
 import { webLink } from "utils/link";
 import { scrollToElement } from "utils/scroll";
@@ -94,6 +94,22 @@ const Clip = styled.span`
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: bottom;
+
+  ${NARROW} {
+    max-width: 36vw;
+  }
+`;
+
+// A title with no page of its own to read it in full: on a phone it wraps,
+// so the first column leaves room for the others.
+const Title = styled.span`
+  ${NARROW} {
+    display: inline-block;
+    width: 36vw;
+    padding: 10px 0;
+    line-height: 1.3;
+    white-space: normal;
+  }
 `;
 
 const Rank = styled.span`
@@ -385,7 +401,7 @@ const entryColumns: Column[] = [
 ];
 
 const briefColumns: Column[] = [
-  { key: "title", label: "Brief" },
+  { key: "title", label: "Brief", render: (row) => <Title>{String(row.title)}</Title> },
   { key: "list", label: "List" },
   { key: "opens", label: "Opens" },
   { key: "closes", label: "Closes" },

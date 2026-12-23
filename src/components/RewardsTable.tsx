@@ -1,10 +1,11 @@
-import { MouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { MouseEvent, ReactNode, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import styled from "styled-components";
 
 import { PAGE_SIZE } from "consts/index";
 import { useKept } from "hooks/useKept";
 import { useMediaQuery } from "hooks/useMediaQuery";
+import { useTableScroll } from "hooks/useTableScroll";
 import { HEADER_HEIGHT, NARROW, NARROW_QUERY, TABLE_SCROLLS } from "styles/global";
 import { CellValue, Row, layoutSpans, matchesSearch, sortRows, totalSecond } from "utils/table";
 
@@ -74,6 +75,7 @@ export const SearchField = styled.label`
   }
 
   ${NARROW} {
+    flex-basis: 100%;
     max-width: none;
 
     input {
@@ -93,29 +95,122 @@ const Card = styled.div`
 const Scroll = styled.div`
   ${TABLE_SCROLLS} {
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     border-radius: 13px;
+  }
+
+  /* On a phone a swipe ends at the edge of a column, never halfway a number:
+     useTableScroll turns that on once it knows the widths. */
+  ${NARROW} {
+    scroll-padding-left: var(--pinned, 0px);
+
+    thead th:not(:first-child) {
+      scroll-snap-align: start;
+    }
   }
 `;
 
-// A shadow on the right edge while there are columns past it.
+// A shadow on each side that has more columns: at the right edge, and where
+// they disappear under the first column.
 const Edge = styled.div`
   position: relative;
 
-  &::after {
+  &::before, &::after {
     content: "";
     position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 3;
+    top: 0;
+    bottom: 0;
+    z-index: 5;
     width: 14px;
     pointer-events: none;
-    border-radius: 0 13px 13px 0;
-    background: linear-gradient(to left, ${({ theme }) => (theme.name === "dark" ? "rgba(0,0,0,.5)" : "rgba(29,25,38,.13)")}, transparent);
+    --shade: ${({ theme }) => (theme.name === "dark" ? "rgba(0,0,0,.5)" : "rgba(29,25,38,.13)")};
     opacity: 0;
     transition: opacity 0.15s ease;
   }
 
-  &[data-more="true"]::after {
+  &::before {
+    left: var(--pinned, 0px);
+    background: linear-gradient(to right, var(--shade), transparent);
+  }
+
+  &::after {
+    right: 0;
+    border-radius: 0 13px 13px 0;
+    background: linear-gradient(to left, var(--shade), transparent);
+  }
+
+  &[data-before="true"]::before {
+    opacity: 0.6;
+  }
+
+  &[data-after="true"]::after {
     opacity: 1;
+  }
+`;
+
+// The headings again, for a table that scrolls sideways: its own header row
+// cannot stick to the page. Shown once that row is under the app bar.
+const FloatingHead = styled.div`
+  display: none;
+
+  ${TABLE_SCROLLS} {
+    position: sticky;
+    top: ${HEADER_HEIGHT}px;
+    z-index: 4;
+    display: block;
+    height: var(--head, 44px);
+    margin-bottom: calc(var(--head, 44px) * -1);
+    overflow: hidden;
+    visibility: hidden;
+    font-size: 13px;
+    font-weight: 550;
+    color: ${({ theme }) => theme.textFaint};
+    background: ${({ theme }) => theme.surface};
+    border-bottom: 1px solid ${({ theme }) => theme.lineStrong};
+
+    &[data-shown="true"] {
+      visibility: visible;
+    }
+
+    > div {
+      display: flex;
+      height: 100%;
+      transform: translateX(calc(var(--scrolled, 0px) * -1));
+    }
+
+    span {
+      flex: none;
+      padding: 0 16px;
+      white-space: nowrap;
+    }
+
+    span[data-align="right"] {
+      text-align: right;
+    }
+
+    span:first-child {
+      position: relative;
+      z-index: 1;
+      padding-left: 20px;
+      transform: translateX(var(--scrolled, 0px));
+      background: ${({ theme }) => theme.surface};
+      box-shadow: 1px 0 0 ${({ theme }) => theme.line};
+    }
+
+    span:last-child {
+      padding-right: 20px;
+    }
+  }
+
+  ${NARROW} {
+    span, span:last-child {
+      padding: 0 10px;
+      white-space: normal;
+    }
+
+    span:first-child {
+      padding-left: 14px;
+    }
   }
 `;
 
@@ -192,7 +287,12 @@ const Table = styled.table`
 
   ${NARROW} {
     th, td {
-      padding: 0 14px;
+      padding: 0 10px;
+    }
+
+    /* A long heading takes two lines, so its column is no wider than its numbers. */
+    th {
+      white-space: normal;
     }
 
     td {
@@ -200,7 +300,11 @@ const Table = styled.table`
     }
 
     tr > :first-child { padding-left: 14px; }
-    tr > :last-child { padding-right: 14px; }
+    tr > :last-child { padding-right: 10px; }
+
+    tfoot td {
+      font-size: 13px;
+    }
   }
 
   ${TABLE_SCROLLS} {
@@ -216,8 +320,20 @@ const Table = styled.table`
       box-shadow: 1px 0 0 ${({ theme }) => theme.line};
     }
 
+    /* Above the other headings, which pass under it. */
+    thead th:first-child {
+      z-index: 3;
+    }
+
     tbody tr:hover > :first-child {
       background: ${({ theme }) => theme.hover};
+    }
+
+    /* "All 70 distributions" wraps instead of widening the column. */
+    tfoot td:first-child {
+      padding-block: 8px;
+      line-height: 1.25;
+      white-space: normal;
     }
   }
 `;
@@ -230,12 +346,17 @@ const SortButton = styled.button`
   border: none;
   background: none;
   font-weight: inherit;
+  text-align: inherit;
   color: inherit;
   cursor: pointer;
 
   /* The arrow goes on the inside, so the label lines up with its numbers. */
-  th[data-align="right"] & {
+  [data-align="right"] > & {
     flex-direction: row-reverse;
+  }
+
+  ${NARROW} {
+    line-height: 1.2;
   }
 
   &:hover, &[data-active="true"] {
@@ -243,6 +364,7 @@ const SortButton = styled.button`
   }
 
   svg {
+    flex: none;
     opacity: 0;
     transition: opacity 0.12s ease;
   }
@@ -270,6 +392,16 @@ const FirstCell = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 6px;
+`;
+
+// The smallest phones need this room for the numbers. The row leads to the
+// wallet, whose page copies the address too.
+const Extra = styled.span`
+  display: inline-flex;
+
+  @media (max-width: 380px) {
+    display: none;
+  }
 `;
 
 const Empty = styled.div`
@@ -304,35 +436,36 @@ const Aside = styled.div`
   margin-left: auto;
 `;
 
+// Whole columns give no hint that there are more, so a phone gets one.
+const MoreColumns = styled.button`
+  display: none;
+
+  ${NARROW} {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+    padding: 6px 0;
+    border: none;
+    background: none;
+    font-size: 13px;
+    font-weight: 550;
+    color: ${({ theme }) => theme.accent};
+    cursor: pointer;
+
+    /* Keeps its place at the last column, so the table stays where it is. */
+    &[data-shown="false"] {
+      visibility: hidden;
+    }
+  }
+`;
+
 function SortArrow({ ascending }: { ascending: boolean }) {
   return (
     <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
       <path d={ascending ? "M5 8.5v-7M2 4.5l3-3 3 3" : "M5 1.5v7M2 5.5l3 3 3-3"} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
-}
-
-function useMoreToTheRight() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [more, setMore] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const measure = () =>
-      setMore(
-        getComputedStyle(element).overflowX === "auto" &&
-          element.scrollLeft + element.clientWidth < element.scrollWidth - 2
-      );
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
-    element.addEventListener("scroll", measure, { passive: true });
-    return () => {
-      observer.disconnect();
-      element.removeEventListener("scroll", measure);
-    };
-  }, []);
-  return [ref, more] as const;
 }
 
 interface RewardsTableProps {
@@ -407,14 +540,13 @@ export default function RewardsTable({
     listed.current = now;
   }, [rows, search, sortKey, sortAsc, setPage]);
 
-  const [scroller, hasMore] = useMoreToTheRight();
-
   // A search shows all it found.
   const pageSize = preview === undefined ? PAGE_SIZE : all || search.trim() !== "" ? Infinity : preview;
   const totalPages = preview === undefined ? Math.max(1, Math.ceil(sorted.length / PAGE_SIZE)) : 1;
   const safePage = Math.min(page, totalPages - 1);
   const first = safePage * PAGE_SIZE;
-  const pageRows = sorted.slice(first, first + pageSize);
+  const pageRows = useMemo(() => sorted.slice(first, first + pageSize), [sorted, first, pageSize]);
+  const { edge, scroller, before, after, widths, headHidden, next } = useTableScroll(narrow, pageRows);
 
   function handleSort(key: string) {
     if (sortKey === key) setSortAsc(!sortAsc);
@@ -437,6 +569,18 @@ export default function RewardsTable({
     return col.render ? col.render(row) : typeof value === "bigint" ? <Amount wei={value} /> : value;
   };
 
+  const heading = (col: Column, copy = false) => (
+    <SortButton
+      type="button"
+      tabIndex={copy ? -1 : undefined}
+      data-active={sortKey === col.key}
+      onClick={() => handleSort(col.key)}
+    >
+      {col.label}
+      <SortArrow ascending={sortKey === col.key ? sortAsc : col.key === searchKey} />
+    </SortButton>
+  );
+
   return (
     <div>
       <Controls>
@@ -454,9 +598,23 @@ export default function RewardsTable({
           {filtered.length.toLocaleString()} {filtered.length === 1 ? noun[0] : noun[1]}
         </Muted>
         {aside && <Aside>{aside}</Aside>}
+        {(before || after) && (
+          <MoreColumns type="button" data-shown={after} onClick={next}>
+            More columns <ChevronRight size={14} />
+          </MoreColumns>
+        )}
       </Controls>
       <Card>
-        <Edge data-more={hasMore}>
+        <Edge ref={edge} data-before={before} data-after={after}>
+        <FloatingHead aria-hidden="true" data-shown={headHidden && widths.length === columns.length}>
+          <div>
+            {columns.map((col, c) => (
+              <span key={col.key} data-align={col.align} style={{ width: widths[c] }}>
+                {heading(col, true)}
+              </span>
+            ))}
+          </div>
+        </FloatingHead>
         <Scroll ref={scroller}>
           <Table aria-label={caption}>
             <thead>
@@ -468,10 +626,7 @@ export default function RewardsTable({
                     data-align={col.align}
                     aria-sort={sortKey === col.key ? (sortAsc ? "ascending" : "descending") : undefined}
                   >
-                    <SortButton type="button" data-active={sortKey === col.key} onClick={() => handleSort(col.key)}>
-                      {col.label}
-                      <SortArrow ascending={sortKey === col.key ? sortAsc : col.key === searchKey} />
-                    </SortButton>
+                    {heading(col)}
                   </th>
                 ))}
               </tr>
@@ -495,7 +650,7 @@ export default function RewardsTable({
                             {c === 0 ? (
                               <FirstCell>
                                 {href ? <RowLink to={href}>{cell(col, row)}</RowLink> : cell(col, row)}
-                                {col.extra?.(row)}
+                                {col.extra && <Extra>{col.extra(row)}</Extra>}
                               </FirstCell>
                             ) : (
                               cell(col, row)
