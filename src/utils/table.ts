@@ -42,6 +42,14 @@ export function layoutSpans(count: number, spanAt: (column: number) => number | 
 export const totalSecond = <T>(entries: T[]): T[] =>
   entries.length < 3 ? entries : [entries[0], entries[entries.length - 1], ...entries.slice(1, -1)];
 
+// The width that lets a phone show whole columns only, given the space beside
+// the first column and the least width of each other one. Null when two don't fit
+// side by side: then every column keeps its own width.
+export function wholeColumnWidth(space: number, widths: number[]): number | null {
+  const count = Math.floor(space / Math.max(...widths));
+  return count >= 2 && Number.isFinite(count) ? space / count : null;
+}
+
 // Every word of the query appears somewhere in the text.
 export const matchesSearch = (query: string, text: string): boolean => {
   const haystack = text.toLowerCase();

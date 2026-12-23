@@ -27,6 +27,7 @@ import {
 } from "hooks/useCurateRewards";
 import { useKept } from "hooks/useKept";
 import { useScope } from "hooks/useScope";
+import { NARROW } from "styles/global";
 import { walletPath } from "utils/address";
 import { AtqSplit, atqCells, monthAtqSplit, shownAtqSplit } from "utils/curateAtq";
 import {
@@ -48,6 +49,23 @@ const BothNote = styled.span`
   font-size: 12px;
   font-weight: 400;
   color: ${({ theme }) => theme.textFaint};
+
+  /* On a phone the first of the two columns can be out of sight, so the note
+     goes above the number, where it fits in the second one. */
+  ${NARROW} {
+    display: block;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.1;
+
+    > span {
+      display: none;
+    }
+
+    &::before {
+      content: "both combined";
+    }
+  }
 `;
 
 const NOT_SPLIT_TITLE =
@@ -56,7 +74,9 @@ const NOT_SPLIT_TITLE =
 function AtqNotSplit({ amount }: { amount: bigint }) {
   return (
     <span title={NOT_SPLIT_TITLE}>
-      <BothNote>submissions + removals</BothNote>
+      <BothNote>
+        <span>submissions + removals</span>
+      </BothNote>
       <Amount wei={amount} />
     </span>
   );
@@ -373,7 +393,7 @@ export default function CurateRewards() {
     // all-time ATQ once, across both ATQ columns (the empty entry is covered).
     const atqSplit = data.atqAllTime;
     const footer = [
-      `All ${data.periods.length} rewarded months`,
+      `All ${data.periods.length} months`,
       entriesAnyKnown ? `${entriesSum.toLocaleString()}${entriesExact ? "" : "+"}` : "—",
       <Amount key="sub" wei={sub} />,
       <Amount key="rem" wei={rem} />,
@@ -490,7 +510,7 @@ export default function CurateRewards() {
                 ? "Open a month to see everyone it paid."
                 : "Open a recipient to see each entry that wallet was paid for."}
               {isMonths && monthly && !monthly.atqSplitAllTime
-                ? " “Submissions + removals” marks ATQ the published data does not split between them."
+                ? " Some months have one ATQ amount for submissions and removals together, because the published data does not split it."
                 : ""}
             </Foot>
           </CurateOverview>

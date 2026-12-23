@@ -122,7 +122,7 @@ function monthColumns(maxTotal: bigint, color: string): Column[] {
   return [
     { key: "Month", label: "Month", render: (row) => formatMonthLabel(String(row.Month)) },
     { key: "jurors", label: "Jurors", align: "right", render: (row) => Number(row.jurors).toLocaleString() },
-    { key: "perJuror", label: "Average per juror", align: "right" },
+    { key: "perJuror", label: "Per juror", align: "right" },
     { key: "Mainnet (PNK)", label: "Mainnet", align: "right" },
     { key: "Gnosis (PNK)", label: "Gnosis", align: "right" },
     {
